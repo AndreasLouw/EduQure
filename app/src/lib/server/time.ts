@@ -7,6 +7,11 @@ export function sastDate(d: Date): string {
 	return new Date(d.getTime() + SAST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** SAST calendar year */
+export function sastYear(d: Date): number {
+	return Number(sastDate(d).slice(0, 4));
+}
+
 /** SAST wall-clock time, HH:MM */
 export function sastTime(d: Date): string {
 	return new Date(d.getTime() + SAST_OFFSET_MS).toISOString().slice(11, 16);
@@ -28,4 +33,12 @@ export function isoWeekday(date: string): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
 
 export function isValidHHMM(s: string): boolean {
 	return /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+}
+
+/** Calendar date `n` days after (or before, if negative) `date`. UTC arithmetic, so no DST or host zone. */
+export function addDays(date: string, n: number): string {
+	if (!isValidDate(date)) throw new Error(`Invalid date: ${date}`);
+	const t = new Date(date + 'T00:00:00Z');
+	t.setUTCDate(t.getUTCDate() + n);
+	return t.toISOString().slice(0, 10);
 }
