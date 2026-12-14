@@ -57,6 +57,18 @@ describe('decideAccess', () => {
 			redirectTo: '/login?next=%2Fadmin%2Fgroups'
 		});
 	});
+
+	it('lets any signed-in user reach the register and redirects signed-out users', () => {
+		for (const p of ['/register', '/register/abc']) {
+			expect(decideAccess(p, teacher)).toEqual({ allow: true });
+			expect(decideAccess(p, admin)).toEqual({ allow: true });
+			expect(decideAccess(p, null)).toEqual({
+				allow: false,
+				status: 401,
+				redirectTo: `/login?next=${encodeURIComponent(p)}`
+			});
+		}
+	});
 });
 
 describe('safeNext', () => {

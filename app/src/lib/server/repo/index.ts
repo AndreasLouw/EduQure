@@ -3,6 +3,7 @@ import { teachersRepo } from './teachers';
 import { auditRepo } from './audit';
 import { peopleRepo } from './people';
 import { groupsRepo } from './groups';
+import { registerRepo } from './register';
 
 /**
  * The only way routes reach the database. Routes get these via
@@ -10,10 +11,12 @@ import { groupsRepo } from './groups';
  * scripts/check-db-access.mjs so no write can skip the audit log.
  */
 export function createRepos(db: DB) {
+	const groups = groupsRepo(db);
 	return {
 		teachers: teachersRepo(db),
 		people: peopleRepo(db),
-		groups: groupsRepo(db),
+		groups,
+		register: registerRepo(db, groups),
 		audit: auditRepo(db)
 	};
 }

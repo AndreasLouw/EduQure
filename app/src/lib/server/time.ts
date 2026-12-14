@@ -29,3 +29,11 @@ export function isoWeekday(date: string): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
 export function isValidHHMM(s: string): boolean {
 	return /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 }
+
+/** Calendar date `n` days after (or before, if negative) `date`. UTC arithmetic, so no DST or host zone. */
+export function addDays(date: string, n: number): string {
+	if (!isValidDate(date)) throw new Error(`Invalid date: ${date}`);
+	const t = new Date(date + 'T00:00:00Z');
+	t.setUTCDate(t.getUTCDate() + n);
+	return t.toISOString().slice(0, 10);
+}
