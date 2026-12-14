@@ -296,6 +296,56 @@ describe('homework switch', () => {
 	});
 });
 
+describe('homework switch and former members', () => {
+	it('a former member\'s value does not keep the switch on', () => {
+		const { g, anna, ben } = fixture();
+		save(
+			g.id,
+			D1,
+			[
+				{ personId: anna.id, status: 'present', homeworkDone: true },
+				{ personId: ben.id, status: 'present', homeworkDone: false }
+			],
+			{ homeworkChecked: true }
+		);
+		repos.groups.removeMember(admin, g.id, anna.id);
+		save(g.id, D1, [{ personId: ben.id, status: 'present' }], { homeworkChecked: false });
+		const v = load(g.id, D1);
+		expect(row(v, anna.id).homeworkDone).toBe(true); // read-only, untouched
+		expect(v.homeworkChecked).toBe(false);
+		const before = counts();
+		expect(save(g.id, D1, [{ personId: ben.id, status: 'present' }], { homeworkChecked: false }).changed).toBe(0);
+		expect(counts()).toEqual(before);
+		expect(db.select().from(attendance).where(eq(attendance.personId, ben.id)).get()!.homeworkDone).toBeNull();
+	});
+});
+
+describe('concurrent identical save', () => {
+	it('writes no audit row when the in-transaction recheck finds nothing', () => {
+		const { g, anna } = fixture();
+		save(g.id, D1, [{ personId: anna.id, status: 'present' }]);
+		const before = counts();
+		// first plan (outside the transaction) sees a change, then a rival save lands
+		const real = db.transaction.bind(db);
+		let raced = false;
+		(db as any).transaction = (fn: any, opts: any) => {
+			if (!raced) {
+				raced = true;
+				db.insert(attendance)
+					.values({ sessionId: db.select().from(sessions).get()!.id, personId: anna.id, status: 'absent', source: 'manual', updatedBy: 'x' })
+					.onConflictDoUpdate({ target: [attendance.sessionId, attendance.personId], set: { status: 'absent' } })
+					.run();
+			}
+			return real(fn, opts);
+		};
+		const r = save(g.id, D1, [{ personId: anna.id, status: 'absent' }]);
+		(db as any).transaction = real;
+		expect(raced).toBe(true);
+		expect(r.changed).toBe(0);
+		expect(audit().length).toBe(before[2]);
+	});
+});
+
 describe('tag rows', () => {
 	it('keeps unchanged tag rows, and keeps time_in when changed', () => {
 		const { g, anna, ben } = fixture();

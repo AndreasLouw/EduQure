@@ -7,6 +7,11 @@ export function sastDate(d: Date): string {
 	return new Date(d.getTime() + SAST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** SAST calendar year */
+export function sastYear(d: Date): number {
+	return Number(sastDate(d).slice(0, 4));
+}
+
 /** SAST wall-clock time, HH:MM */
 export function sastTime(d: Date): string {
 	return new Date(d.getTime() + SAST_OFFSET_MS).toISOString().slice(11, 16);

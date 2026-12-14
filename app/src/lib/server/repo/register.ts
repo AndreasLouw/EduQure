@@ -139,7 +139,9 @@ export function registerRepo(db: DB, groups: GroupsRepo) {
 				session,
 				window,
 				blocked,
-				homeworkChecked: group.type === 'class' && rows.some((r) => r.homeworkDone !== null),
+				// Only rows editable in a save count: a former member's value can't be cleared here
+				homeworkChecked:
+					group.type === 'class' && rows.some((r) => r.editable && r.homeworkDone !== null),
 				rows,
 				recentDates: recentDates(db, groupId, upTo)
 			};
@@ -212,7 +214,10 @@ export function registerRepo(db: DB, groups: GroupsRepo) {
 				return { changed: 0, sessionId: findSession(db, groupId, date)?.id ?? null };
 			}
 
-			const result = withAudit(
+			class NoChanges extends Error {}
+			let result: { sessionId: string; changes: Planned[] };
+			try {
+				result = withAudit(
 				db,
 				actor,
 				(r: { sessionId: string; changes: Planned[] }) => ({
@@ -233,6 +238,8 @@ export function registerRepo(db: DB, groups: GroupsRepo) {
 				}),
 				(tx) => {
 					const changes = plan(tx);
+					// Someone saved the same thing meanwhile: roll back, no audit row
+					if (changes.length === 0) throw new NoChanges();
 					const { session } = ensureSessionTx(tx, actor, groupId, date, times);
 					const updatedAt = new Date().toISOString();
 					for (const c of changes) {
@@ -258,6 +265,12 @@ export function registerRepo(db: DB, groups: GroupsRepo) {
 					return { sessionId: session.id, changes };
 				}
 			);
+			} catch (e) {
+				if (e instanceof NoChanges) {
+					return { changed: 0, sessionId: findSession(db, groupId, date)?.id ?? null };
+				}
+				throw e;
+			}
 			return { changed: result.changes.length, sessionId: result.sessionId };
 		}
 	};

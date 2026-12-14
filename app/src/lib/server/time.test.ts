@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sastDate, sastTime, isValidDate, isoWeekday, isValidHHMM, addDays } from './time';
+import { sastDate, sastTime, isValidDate, isoWeekday, isValidHHMM, addDays, sastYear } from './time';
 
 describe('time helpers', () => {
 	it('converts to SAST date and time', () => {
@@ -34,5 +34,12 @@ describe('addDays', () => {
 	});
 	it('throws on an invalid date', () => {
 		expect(() => addDays('2026-02-30', 1)).toThrow();
+	});
+});
+
+describe('sastYear', () => {
+	it('rolls over at SAST midnight, not UTC', () => {
+		expect(sastYear(new Date('2026-12-31T21:59:59Z'))).toBe(2026);
+		expect(sastYear(new Date('2026-12-31T22:00:00Z'))).toBe(2027);
 	});
 });
