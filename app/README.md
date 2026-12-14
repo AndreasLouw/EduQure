@@ -30,7 +30,7 @@ npm run verify     # db-access rule + svelte-check + tests + build
 
 | Script | What |
 |---|---|
-| `npm test` | Vitest: audit log, teachers, people, time and tag helpers, access rules, deploy guard |
+| `npm test` | Vitest: audit log, teachers, people, groups, time and tag helpers, guards, access rules, deploy guard |
 | `npm run check:db-access` | Fails if anything outside the data layer touches the DB |
 | `npm run db:generate` | Generate a migration after changing `src/lib/server/db/schema.ts` |
 | `npm run deploy:guard` | Exits non-zero during usage windows |
@@ -41,6 +41,7 @@ npm run verify     # db-access rule + svelte-check + tests + build
 src/
   hooks.server.ts            session cookie -> teacher allowlist -> access rule; security headers
   lib/grades.ts              allowed grade range (one constant)
+  lib/weekdays.ts            ISO weekday names
   lib/server/
     time.ts                  SAST date and time helpers
     tags.ts                  tag UID normalisation
@@ -52,9 +53,10 @@ src/
     login/                   Google sign-in + email link
     api/auth/session         ID token -> 12h httpOnly session cookie
     admin/people             learners, tags, erasure
+    admin/groups             groups, members, group teachers, weekly schedules
     admin/teachers           allowlist + roles
     admin/audit              audit log viewer + chain status
-drizzle/                     migrations (0001 = audit_log triggers, hand-written)
+drizzle/                     migrations (0001 = audit_log triggers, hand-written; 0002 = one schedule per group per weekday)
 ```
 
 ## Rules (POPIA safeguards)

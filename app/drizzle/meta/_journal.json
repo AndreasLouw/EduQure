@@ -15,6 +15,13 @@
       "when": 1795617743199,
       "tag": "0001_audit_log_protection",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797268842054,
+      "tag": "0002_schedules_group_weekday_unique",
+      "breakpoints": true
     }
   ]
 }

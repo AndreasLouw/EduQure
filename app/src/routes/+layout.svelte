@@ -23,6 +23,7 @@
 			<a class="brand" href="/">EduQure</a>
 			{#if data.user.role === 'admin'}
 				<a href="/admin/people">People</a>
+				<a href="/admin/groups">Groups</a>
 				<a href="/admin/teachers">Teachers</a>
 				<a href="/admin/audit">Audit log</a>
 			{/if}
