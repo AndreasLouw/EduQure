@@ -30,7 +30,7 @@ npm run verify     # db-access rule + svelte-check + tests + build
 
 | Script | What |
 |---|---|
-| `npm test` | Vitest: audit log, teachers, access rules, deploy guard |
+| `npm test` | Vitest: audit log, teachers, people, time and tag helpers, access rules, deploy guard |
 | `npm run check:db-access` | Fails if anything outside the data layer touches the DB |
 | `npm run db:generate` | Generate a migration after changing `src/lib/server/db/schema.ts` |
 | `npm run deploy:guard` | Exits non-zero during usage windows |
@@ -40,7 +40,10 @@ npm run verify     # db-access rule + svelte-check + tests + build
 ```
 src/
   hooks.server.ts            session cookie -> teacher allowlist -> access rule; security headers
+  lib/grades.ts              allowed grade range (one constant)
   lib/server/
+    time.ts                  SAST date and time helpers
+    tags.ts                  tag UID normalisation
     db/schema.ts             all tables (Drizzle)
     audit.ts                 withAudit, hash chain, verifyChain, diffChanges
     repo/                    the ONLY code that reads/writes the DB (routes use locals.repos)
@@ -48,6 +51,7 @@ src/
   routes/
     login/                   Google sign-in + email link
     api/auth/session         ID token -> 12h httpOnly session cookie
+    admin/people             learners, tags, erasure
     admin/teachers           allowlist + roles
     admin/audit              audit log viewer + chain status
 drizzle/                     migrations (0001 = audit_log triggers, hand-written)
@@ -62,7 +66,9 @@ drizzle/                     migrations (0001 = audit_log triggers, hand-written
    and block DELETE of rows younger than 3 years. `verifyChain` detects
    tampering.
 3. **No personal values in the audit log.** Use IDs, and pass personal fields
-   to `diffChanges` so they are recorded by name only.
+   to `diffChanges` so they are recorded by name only. Erasing a learner
+   deletes the person, their memberships, attendance and linked scans; audit
+   rows keep only the ID.
 4. **Sensitive reads are logged** with `repos.audit.record`: learner history,
    exports, viewing the audit log.
 5. **Admin actions call `requireAdmin(locals)`**, even though hooks already

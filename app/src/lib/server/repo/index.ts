@@ -1,6 +1,7 @@
 import type { DB } from '../db';
 import { teachersRepo } from './teachers';
 import { auditRepo } from './audit';
+import { peopleRepo } from './people';
 
 /**
  * The only way routes reach the database. Routes get these via
@@ -10,9 +11,10 @@ import { auditRepo } from './audit';
 export function createRepos(db: DB) {
 	return {
 		teachers: teachersRepo(db),
+		people: peopleRepo(db),
 		audit: auditRepo(db)
 	};
 }
 
 export type Repos = ReturnType<typeof createRepos>;
-export { RepoError } from './teachers';
+export { RepoError, NotFoundError, TagInUseError } from './errors';
