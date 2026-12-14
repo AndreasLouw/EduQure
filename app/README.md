@@ -131,14 +131,19 @@ teacher sign-in in hooks and authenticates the device itself.
   token.
 - **Request:** `{ "scans": [ { "id": "<uuid>", "tagUid": "04A1B2C3D4", "at": "2026-03-02T14:05:00Z" } ] }`
   - at most 200 scans per request (more gives `413`: chunk the queue);
-  - `at` is UTC with a `Z`, no later than 5 minutes in the future and no older
+  - `at` is a real UTC time with a `Z` (impossible dates such as `2026-02-30` or
+    `T24:00:00Z` are rejected as `bad_timestamp`), no later than 5 minutes in the future and no older
     than 30 days (sync NTP before scanning);
   - `tagUid` is 8-20 hex characters (separators and case are ignored).
 - **Response `200`:** `{ "accepted": [ids], "duplicates": [ids], "rejected": [ { "id", "reason" } ] }`
+  - ids are echoed exactly as sent (case is kept), but the server treats ids that
+    differ only in case as the same scan;
   - `accepted`: the scan was stored, whether or not it matched a session;
   - `duplicates`: the id already exists (also repeats inside one batch);
   - `rejected` (`bad_id`, `bad_tag`, `bad_timestamp`) will never be accepted on
-    retry. **Delete accepted, duplicate and rejected ids from the queue**, and log
+    retry. Its `id` is the id exactly as sent, so the firmware can match it; it is
+    `null` only when the sent id was not a string or was longer than 64
+    characters (such an item cannot be matched: drop it by position). **Delete accepted, duplicate and rejected ids from the queue**, and log
     the rejected ones locally.
 - **Other statuses:** `400` malformed body, `401` auth, `405` wrong method,
   `413` too many scans, `5xx` retry the whole batch (safe: ids are idempotent).

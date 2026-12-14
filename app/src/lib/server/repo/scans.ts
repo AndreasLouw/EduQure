@@ -26,7 +26,9 @@ export type IngestResult = {
 	rejected: { id: string | null; reason: RejectReason }[];
 };
 
-type Valid = { id: string; tagUid: string; at: string };
+/** `id` is the lower-cased key stored and de-duplicated on; `echo` is the id exactly as the device sent it */
+type Valid = { id: string; echo: string; tagUid: string; at: string };
+const MAX_ECHO = 64;
 type Op = 'insert' | 'time_in' | 'upgrade' | 'skipped_manual' | 'unchanged';
 
 /** Thrown inside the transaction when nothing new was stored, so it rolls back with no audit row */
@@ -34,7 +36,10 @@ class NoChanges extends Error {}
 
 function validate(item: ScanInput, now: Date): Valid | { id: string | null; reason: RejectReason } {
 	const raw = item && typeof item === 'object' ? item : ({} as ScanInput);
-	if (typeof raw.id !== 'string' || !UUID_RE.test(raw.id)) return { id: null, reason: 'bad_id' };
+	if (typeof raw.id !== 'string') return { id: null, reason: 'bad_id' };
+	// Echo a malformed string id (capped) so the device can match and drop it from its queue
+	if (!UUID_RE.test(raw.id)) return { id: raw.id.length <= MAX_ECHO ? raw.id : null, reason: 'bad_id' };
+	const echo = raw.id;
 	const id = raw.id.toLowerCase();
 	let tagUid: string | null = null;
 	if (typeof raw.tagUid === 'string') {
@@ -44,14 +49,17 @@ function validate(item: ScanInput, now: Date): Valid | { id: string | null; reas
 			if (!(e instanceof RepoError)) throw e;
 		}
 	}
-	if (!tagUid) return { id, reason: 'bad_tag' };
-	if (typeof raw.at !== 'string' || !AT_RE.test(raw.at)) return { id, reason: 'bad_timestamp' };
+	if (!tagUid) return { id: echo, reason: 'bad_tag' };
+	if (typeof raw.at !== 'string' || !AT_RE.test(raw.at)) return { id: echo, reason: 'bad_timestamp' };
 	const t = new Date(raw.at);
 	const ms = t.getTime();
 	if (Number.isNaN(ms) || ms > now.getTime() + MAX_FUTURE_MS || ms < now.getTime() - MAX_AGE_DAYS * 86_400_000) {
-		return { id, reason: 'bad_timestamp' };
+		return { id: echo, reason: 'bad_timestamp' };
 	}
-	return { id, tagUid, at: t.toISOString() };
+	// Reject dates V8 rolls forward (2026-02-30, T24:00:00Z): the stored time must be what was sent
+	const iso = t.toISOString();
+	if (iso.slice(0, 19) !== raw.at.slice(0, 19)) return { id: echo, reason: 'bad_timestamp' };
+	return { id, echo, tagUid, at: iso };
 }
 
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -172,7 +180,7 @@ export function scansRepo(db: DB) {
 			for (const item of items) {
 				const v = validate(item, now);
 				if ('reason' in v) result.rejected.push(v);
-				else if (seen.has(v.id)) result.duplicates.push(v.id);
+				else if (seen.has(v.id)) result.duplicates.push(v.echo);
 				else {
 					seen.add(v.id);
 					valid.push(v);
@@ -233,10 +241,10 @@ export function scansRepo(db: DB) {
 								.returning({ id: scans.id })
 								.get();
 							if (!stored) {
-								dupes.push(s.id);
+								dupes.push(s.echo);
 								continue;
 							}
-							accepted.push(s.id);
+							accepted.push(s.echo);
 							if (!person) {
 								counts.unknownTag++;
 								continue;

@@ -10,7 +10,6 @@ import { GRADE_RANGE } from '../../grades';
 const admin: AuditActor = { type: 'teacher', id: 'admin@school.test' };
 const tActor: AuditActor = { type: 'teacher', id: 't@school.test' };
 const T = { email: 't@school.test', role: 'teacher' as const };
-const bad: AuditActor = { type: 'nobody' as AuditActor['type'], id: 'x' };
 const NOW = new Date('2026-03-02T22:00:00Z');
 const D = '2026-03-02'; // Monday
 const TAG = '04A1B2C3D4';
@@ -84,7 +83,7 @@ describe('valid batch and duplicates', () => {
 		const before = counts();
 		const r = ingest([s, { ...s, id: s.id.toUpperCase() }]);
 		expect(r.accepted).toEqual([]);
-		expect(r.duplicates).toHaveLength(2);
+		expect(r.duplicates).toEqual([s.id, s.id.toUpperCase()]);
 		expect(counts()).toEqual(before);
 		const t = scan('16:06');
 		const r2 = ingest([t, t]);
@@ -113,8 +112,45 @@ describe('valid batch and duplicates', () => {
 			'bad_timestamp',
 			'bad_id'
 		]);
-		expect(r.rejected[0].id).toBeNull();
+		expect(r.rejected[0].id).toBe('nope');
 		expect(r.rejected[1].id).not.toBeNull();
+		expect(r.rejected.at(-1)?.id).toBeNull();
+	});
+
+	it('echoes ids exactly as sent, and nulls only non-strings and over-long strings', () => {
+		fixture();
+		const up = uuid().replace(/[a-f]/g, 'A');
+		const mixed = '0000000A-0000-4000-8000-00000000000B';
+		const long = 'z'.repeat(65);
+		const r = ingest([
+			{ id: mixed, tagUid: TAG, at: at('16:05') },
+			{ id: mixed.toLowerCase(), tagUid: TAG, at: at('16:05') },
+			{ id: up, tagUid: 'zzzz', at: at('16:05') },
+			{ id: long, tagUid: TAG, at: at('16:05') },
+			{ id: 42, tagUid: TAG, at: at('16:05') },
+			{ id: 'z'.repeat(64), tagUid: TAG, at: at('16:05') }
+		]);
+		expect(r.accepted).toEqual([mixed]);
+		expect(r.duplicates).toEqual([mixed.toLowerCase()]);
+		expect(r.rejected).toEqual([
+			{ id: up, reason: 'bad_tag' },
+			{ id: null, reason: 'bad_id' },
+			{ id: null, reason: 'bad_id' },
+			{ id: 'z'.repeat(64), reason: 'bad_id' }
+		]);
+	});
+
+	it('rejects impossible calendar times instead of rolling them forward', () => {
+		fixture();
+		const r = ingest([
+			{ id: uuid(), tagUid: TAG, at: '2026-02-30T10:00:00Z' },
+			{ id: uuid(), tagUid: TAG, at: '2026-03-01T24:00:00Z' },
+			{ id: uuid(), tagUid: TAG, at: '2026-03-02T10:60:00Z' },
+			{ id: uuid(), tagUid: TAG, at: '2026-03-02T10:00:00.123Z' }
+		]);
+		expect(r.rejected.map((x) => x.reason)).toEqual(['bad_timestamp', 'bad_timestamp', 'bad_timestamp']);
+		expect(r.accepted).toHaveLength(1);
+		expect(db.select().from(scans).get()?.at).toBe('2026-03-02T10:00:00.123Z');
 	});
 
 	it('records only a rejected row when nothing valid arrives', () => {
@@ -127,6 +163,20 @@ describe('valid batch and duplicates', () => {
 
 	it('rejects batches over the cap', () => {
 		expect(() => ingest(Array.from({ length: 201 }, () => scan('16:05')))).toThrow();
+	});
+});
+
+describe('overlap rule 2', () => {
+	it('picks the closest start among windows that strictly contain the scan', () => {
+		const a = repos.groups.create(admin, { type: 'class', name: 'A', year: 2026 });
+		const b = repos.groups.create(admin, { type: 'class', name: 'B', year: 2026 });
+		repos.groups.addSchedule(admin, a.id, { weekday: 1, startsAt: '16:00', endsAt: '18:00' });
+		repos.groups.addSchedule(admin, b.id, { weekday: 1, startsAt: '16:20', endsAt: '17:30' });
+		const p = repos.people.add(admin, { name: 'P', surname: 'Q', grade: G, tagUid: TAG });
+		repos.groups.addMembers(admin, a.id, [p.id]);
+		repos.groups.addMembers(admin, b.id, [p.id]);
+		ingest([scan('16:30')]); // inside both; B starts 10 min earlier, A 30 (name order would pick A)
+		expect(db.select().from(sessions).all().map((s) => s.groupId)).toEqual([b.id]);
 	});
 });
 
@@ -386,7 +436,8 @@ describe('audit', () => {
 	it('rolls everything back when the audit row cannot be written', () => {
 		fixture();
 		const before = counts();
-		expect(() => ingest([scan('16:05')], NOW, bad)).toThrow();
+		// the scan and session inserts succeed: only the audit insert (unknown actor type) fails
+		expect(() => ingest([scan('16:05')], NOW, { type: 'nobody' as AuditActor['type'], id: dev.id })).toThrow();
 		expect(counts()).toEqual(before);
 	});
 });
