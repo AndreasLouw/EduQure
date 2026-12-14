@@ -1,0 +1,45 @@
+import { describe, it, expect } from 'vitest';
+import { decideAccess, safeNext, type SessionUser } from './access';
+
+const teacher: SessionUser = { email: 't@school.test', role: 'teacher', displayName: null };
+const admin: SessionUser = { email: 'a@school.test', role: 'admin', displayName: null };
+
+describe('decideAccess', () => {
+	it('lets anyone reach sign-in, the session endpoint and the health check', () => {
+		for (const p of ['/login', '/login/finish', '/api/auth/session', '/healthz']) {
+			expect(decideAccess(p, null)).toEqual({ allow: true });
+		}
+	});
+
+	it('does not treat look-alike paths as public', () => {
+		expect(decideAccess('/loginx', null).allow).toBe(false);
+		expect(decideAccess('/healthz-data', null).allow).toBe(false);
+	});
+
+	it('redirects signed-out page requests to sign-in, keeping the destination', () => {
+		expect(decideAccess('/admin/audit', null)).toEqual({
+			allow: false,
+			status: 401,
+			redirectTo: '/login?next=%2Fadmin%2Faudit'
+		});
+	});
+
+	it('answers 401 (no redirect) for signed-out API calls', () => {
+		expect(decideAccess('/api/anything', null)).toEqual({ allow: false, status: 401 });
+	});
+
+	it('keeps teachers out of admin pages', () => {
+		expect(decideAccess('/admin/teachers', teacher)).toEqual({ allow: false, status: 403 });
+		expect(decideAccess('/admin/teachers', admin)).toEqual({ allow: true });
+		expect(decideAccess('/', teacher)).toEqual({ allow: true });
+	});
+});
+
+describe('safeNext', () => {
+	it('only allows same-site paths', () => {
+		expect(safeNext('/admin/audit')).toBe('/admin/audit');
+		for (const bad of ['https://evil.test', '//evil.test', '/\\evil.test', '', null]) {
+			expect(safeNext(bad)).toBe('/');
+		}
+	});
+});

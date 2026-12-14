@@ -1,0 +1,8 @@
+# Litestream v0.5: continuously copy the SQLite WAL to Cloud Storage.
+# Auth uses the Cloud Run service account (Application Default Credentials).
+# LITESTREAM_BUCKET is set on the Cloud Run service (infra/deploy.sh).
+dbs:
+  - path: ${DATABASE_PATH}
+    replica:
+      url: gs://${LITESTREAM_BUCKET}/eduqure.db
+      sync-interval: 1s

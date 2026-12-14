@@ -1,0 +1,15 @@
+<script lang="ts">
+	let { data } = $props();
+</script>
+
+<h1>Welcome{data.user?.displayName ? `, ${data.user.displayName}` : ''}</h1>
+
+<div class="card">
+	<p>The choir register, class registers and homework checks arrive in the next phases.</p>
+	{#if data.user?.role === 'admin'}
+		<p class="muted">
+			As an admin you can manage who may sign in under <a href="/admin/teachers">Teachers</a> and
+			review every change under <a href="/admin/audit">Audit log</a>.
+		</p>
+	{/if}
+</div>

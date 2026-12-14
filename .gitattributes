@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers: CRLF breaks the shebang
+*.sh text eol=lf
+app/litestream.yml text eol=lf
+app/Dockerfile text eol=lf

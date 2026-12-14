@@ -1,0 +1,52 @@
+{
+	"name": "eduqure",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"prepare": "svelte-kit sync || echo ''",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"start": "node build",
+		"test": "vitest run",
+		"check:db-access": "node scripts/check-db-access.mjs",
+		"deploy:guard": "node scripts/deploy-guard.mjs",
+		"db:generate": "drizzle-kit generate",
+		"verify": "npm run check:db-access && npm run check && npm test && npm run build"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-node": "^5.5.8",
+		"@sveltejs/kit": "^2.47.1",
+		"@sveltejs/vite-plugin-svelte": "^6.2.1",
+		"@types/better-sqlite3": "^9.6.0",
+		"@types/node": "^24.19.4",
+		"drizzle-kit": "^0.31.11",
+		"svelte": "^5.41.0",
+		"svelte-check": "^4.3.3",
+		"typescript": "^5.9.3",
+		"vite": "^7.1.10",
+		"vitest": "^5.1.2"
+	},
+	"dependencies": {
+		"better-sqlite3": "^12.11.1",
+		"drizzle-orm": "^0.45.4",
+		"firebase": "^13.4.0",
+		"firebase-admin": "^14.5.1"
+	},
+	"overrides": {
+		"@grpc/grpc-js": "^1.14.7",
+		"cookie": "^0.7.2"
+	},
+	"engines": {
+		"node": ">=24.12.0"
+	},
+	"allowScripts": {
+		"better-sqlite3@12.11.1": true,
+		"esbuild@0.18.20": true,
+		"esbuild@0.25.12": true,
+		"esbuild@0.28.2": true
+	}
+}

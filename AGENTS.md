@@ -15,6 +15,24 @@
 - DB is Supabase (PostgREST). Schema docs in `client/README.md` are stale —
   verify columns against live usage in code before relying on them.
 
+## v2 rewrite (branch `v2`, folder `app/`)
+
+- Replaces the Streamlit/Supabase app with SvelteKit + SQLite on Cloud Run
+  (africa-south1), with Litestream replicating to GCS and Firebase Auth
+  (Google + email link). `client/` stays live until cutover. See
+  `app/README.md` and `infra/README.md`.
+- Node 24.12+. On Windows, run Vitest from an upper-case `C:\` path; a
+  lower-case `c:\` cwd makes it fail with "failed to find the runner".
+- RULE: every write is a repo function using `withAudit` (same transaction).
+  Routes use `locals.repos` and never import the DB (`npm run check:db-access`).
+- RULE: no personal values in `audit_log`. Pass personal fields to
+  `diffChanges(..., personalFields)` so only their names are recorded.
+- RULE: never deploy during usage windows (weekday 06:30–09:00, Thu
+  16:00–20:00 SAST). Litestream allows a single writer, and overlapping
+  revisions can lose writes. `infra/deploy.sh` enforces this.
+- Schema change: edit `src/lib/server/db/schema.ts`, then `npm run db:generate`.
+  Hand-written SQL (triggers) goes in `drizzle-kit generate --custom` migrations.
+
 ## Architecture: multipage app (Phase 2)
 
 - `client/secured_dashboard.py` uses `st.navigation`/`st.Page` — only the
