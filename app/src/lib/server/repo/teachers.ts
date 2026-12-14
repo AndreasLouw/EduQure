@@ -1,12 +1,13 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { DB } from '../db';
 import { teachers } from '../db/schema';
+import { RepoError } from './errors';
 import { withAudit, diffChanges, type AuditActor } from '../audit';
 
 export type Role = 'admin' | 'teacher';
 export type Teacher = typeof teachers.$inferSelect;
 
-export class RepoError extends Error {}
+export { RepoError } from './errors';
 
 export function normaliseEmail(email: string): string {
 	return email.trim().toLowerCase();

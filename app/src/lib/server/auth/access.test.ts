@@ -33,6 +33,18 @@ describe('decideAccess', () => {
 		expect(decideAccess('/admin/teachers', admin)).toEqual({ allow: true });
 		expect(decideAccess('/', teacher)).toEqual({ allow: true });
 	});
+
+	it('limits learner admin pages to admins', () => {
+		for (const p of ['/admin/people', '/admin/people/abc']) {
+			expect(decideAccess(p, teacher)).toEqual({ allow: false, status: 403 });
+			expect(decideAccess(p, admin)).toEqual({ allow: true });
+		}
+		expect(decideAccess('/admin/people', null)).toEqual({
+			allow: false,
+			status: 401,
+			redirectTo: '/login?next=%2Fadmin%2Fpeople'
+		});
+	});
 });
 
 describe('safeNext', () => {
