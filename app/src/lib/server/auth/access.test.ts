@@ -79,3 +79,18 @@ describe('safeNext', () => {
 		}
 	});
 });
+
+describe('device routes', () => {
+	it('lets /api/device/scans through hooks, since the route authenticates the device', () => {
+		expect(decideAccess('/api/device/scans', null)).toEqual({ allow: true });
+	});
+
+	it('does not treat look-alike paths as device routes', () => {
+		expect(decideAccess('/api/devicex', null)).toEqual({ allow: false, status: 401 });
+	});
+
+	it('limits the device admin page to admins', () => {
+		expect(decideAccess('/admin/devices', teacher)).toEqual({ allow: false, status: 403 });
+		expect(decideAccess('/admin/devices', admin)).toEqual({ allow: true });
+	});
+});

@@ -134,7 +134,9 @@ export const attendance = sqliteTable(
 		// Class sessions only: null = not checked (or absent)
 		homeworkDone: integer('homework_done', { mode: 'boolean' }),
 		updatedBy: text('updated_by').notNull(),
-		updatedAt: text('updated_at').notNull().default(nowIso)
+		updatedAt: text('updated_at').notNull().default(nowIso),
+		// Set when a tag scan upgraded a manual absent to present; a teacher should review it (#25 clears it)
+		upgradedAt: text('upgraded_at')
 	},
 	(t) => [
 		primaryKey({ columns: [t.sessionId, t.personId] }),

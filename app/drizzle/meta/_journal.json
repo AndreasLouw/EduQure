@@ -22,6 +22,13 @@
       "when": 1797268842054,
       "tag": "0002_schedules_group_weekday_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797277256673,
+      "tag": "0003_careless_punisher",
+      "breakpoints": true
     }
   ]
 }
