@@ -87,3 +87,7 @@
 ## Branches
 
 - `main` — stable. `develop` — active work; phase commits land here.
+- `v2` — the v2 rewrite. Issues labelled `v2` branch from `v2` and their PRs
+  target `v2`, never `develop` or `main`. Squash-merge (history is linear).
+  PRs into `v2` don't auto-close issues: close them after merging and tick
+  them off in the roadmap issue #17.
