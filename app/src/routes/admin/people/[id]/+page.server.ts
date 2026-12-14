@@ -8,7 +8,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
 	requireAdmin(locals);
 	const person = locals.repos.people.get(params.id);
 	if (!person) error(404, 'Learner not found');
-	return { person };
+	return { person, groups: locals.repos.groups.forPerson(params.id) };
 };
 
 /** NotFoundError -> 404 (checked before RepoError, its parent); RepoError -> 400 */

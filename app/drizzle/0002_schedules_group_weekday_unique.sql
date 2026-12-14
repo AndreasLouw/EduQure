@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `schedules_group_weekday_unique` ON `schedules` (`group_id`,`weekday`);

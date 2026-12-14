@@ -63,6 +63,18 @@
 		{/if}
 	</div>
 
+	<h2>Groups</h2>
+	<div class="card">
+		{#each data.groups as g (g.id)}
+			<p>
+				<span class="badge">{g.type === 'choir' ? 'Choir' : 'Class'}</span>
+				<a href={`/admin/groups/${g.id}`}>{g.name}</a> <span class="muted">{g.year}</span>
+			</p>
+		{:else}
+			<p class="muted">Not in any group yet. Add learners from a group's page.</p>
+		{/each}
+	</div>
+
 	<h2>Erase</h2>
 	<form method="POST" action="?/erase" use:enhance class="card row erase">
 		<p>
@@ -87,6 +99,12 @@
 	}
 	.check input {
 		min-height: auto;
+	}
+	.badge {
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 0 0.5rem;
+		font-size: 0.85rem;
 	}
 	.erase {
 		border-color: var(--danger, #b00020);

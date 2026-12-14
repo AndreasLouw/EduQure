@@ -45,6 +45,18 @@ describe('decideAccess', () => {
 			redirectTo: '/login?next=%2Fadmin%2Fpeople'
 		});
 	});
+
+	it('limits group admin pages to admins', () => {
+		for (const p of ['/admin/groups', '/admin/groups/abc']) {
+			expect(decideAccess(p, teacher)).toEqual({ allow: false, status: 403 });
+			expect(decideAccess(p, admin)).toEqual({ allow: true });
+		}
+		expect(decideAccess('/admin/groups', null)).toEqual({
+			allow: false,
+			status: 401,
+			redirectTo: '/login?next=%2Fadmin%2Fgroups'
+		});
+	});
 });
 
 describe('safeNext', () => {

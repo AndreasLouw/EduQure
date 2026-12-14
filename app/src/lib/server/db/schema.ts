@@ -99,7 +99,10 @@ export const schedules = sqliteTable(
 		startsAt: text('starts_at').notNull(), // "HH:MM" SAST
 		endsAt: text('ends_at').notNull()
 	},
-	(t) => [check('schedules_weekday_check', sql`${t.weekday} BETWEEN 1 AND 7`)]
+	(t) => [
+		check('schedules_weekday_check', sql`${t.weekday} BETWEEN 1 AND 7`),
+		uniqueIndex('schedules_group_weekday_unique').on(t.groupId, t.weekday)
+	]
 );
 
 export const sessions = sqliteTable(
