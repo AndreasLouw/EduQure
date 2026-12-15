@@ -6,6 +6,7 @@ import { groupsRepo } from './groups';
 import { registerRepo } from './register';
 import { devicesRepo } from './devices';
 import { scansRepo } from './scans';
+import { reportsRepo } from './reports';
 
 /**
  * The only way routes reach the database. Routes get these via
@@ -21,6 +22,7 @@ export function createRepos(db: DB) {
 		register: registerRepo(db, groups),
 		devices: devicesRepo(db),
 		scans: scansRepo(db),
+		reports: reportsRepo(db, groups),
 		audit: auditRepo(db)
 	};
 }

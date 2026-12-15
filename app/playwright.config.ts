@@ -37,7 +37,7 @@ export default defineConfig({
 		{
 			name: 'mobile',
 			workers: 1,
-			testMatch: /(auth|register)\.spec\.ts/,
+			testMatch: /(auth|register|reports)\.spec\.ts/,
 			use: { ...devices['Pixel 7'], baseURL: baseUrl('mobile') },
 			webServer: server('mobile')
 		}

@@ -30,7 +30,7 @@ npm run verify     # db-access rule + svelte-check + tests + build
 
 | Script | What |
 |---|---|
-| `npm test` | Vitest: audit log, emulator guard (`firebase.test.ts`), teachers, people, groups, sessions, registers, devices, scans and the device endpoint, form parsing, time and tag helpers, guards, access rules, deploy guard |
+| `npm test` | Vitest: audit log, emulator guard (`firebase.test.ts`), teachers, people, groups, sessions, registers, devices, scans and the device endpoint, reports, CSV, form parsing, time and tag helpers, guards, access rules, deploy guard |
 | `npm run test:e2e` | Builds, then runs the Playwright browser tests (see below) |
 | `npm run check:db-access` | Fails if anything outside the data layer touches the DB |
 | `npm run db:generate` | Generate a migration after changing `src/lib/server/db/schema.ts` |
@@ -41,7 +41,7 @@ npm run verify     # db-access rule + svelte-check + tests + build
 Playwright drives the production build (`node build`) in a real browser and
 signs in for real through the Firebase Auth emulator. There is no test-only
 auth shortcut. Two projects run: `desktop` (Desktop Chrome, port 4311) and
-`mobile` (Pixel 7, port 4312, only the `auth` and `register` specs). Each has
+`mobile` (Pixel 7, port 4312, only the `auth`, `register` and `reports` specs). Each has
 its own server and its own SQLite file under `.e2e/`, and the tests run
 `node build` without Litestream.
 
@@ -74,7 +74,9 @@ project `<p>` (`desktop` or `mobile`):
 | E2E Senior Choir | choir, last year, Thu 16:00-17:30, 3 learners, `teacher` |
 | E2E Other Class | class, last year, only `teacher2` |
 | E2E Scan Choir | choir, current year, every weekday 00:00-23:59, scan learner (tag `04A1B2C3D4FF`), `teacher` |
-| Learners | 10 across grades 8-12; Ayanda has tag `04A1B2C3D401`; 3 grade-9 learners are in no group |
+| E2E Report Choir | choir, last year, Thu 16:00-17:30, Lerato, Pieter and Naledi, `teacher`; 3 registers (read by `reports.spec.ts` only) |
+| E2E Report Class | class, last year, Mon 07:30-08:15, Lerato and Pieter, `teacher`; 3 registers with homework flags |
+| Learners | 13 across grades 8-12 (Lerato, Pieter and Naledi are the report learners); Ayanda has tag `04A1B2C3D401`; 3 grade-9 learners are in no group |
 | Device | "E2E Reader"; its token is in the manifest |
 
 Register dates come from last year (use `nthWeekday` in `tests/e2e/support/dates.ts`)
@@ -100,6 +102,7 @@ Specs:
 | `people.spec.ts` | learners: add, edit, tags (normalised, move with confirmation), erase, no carry-over between learners |
 | `groups.spec.ts` | create, batch add with grade filter, assign teacher, schedules |
 | `register.spec.ts` | own groups only, save, date changes, ad-hoc sessions, homework, late-arrival upgrade (desktop and mobile) |
+| `reports.spec.ts` | reports list, yearly report, CSV download and endpoint, access, audit of exports (desktop and mobile for the pages) |
 | `devices.spec.ts` | create and revoke devices, device scan endpoint over HTTP, scan on the register |
 
 Rules for specs: they never write to the database directly. The only place a
@@ -116,6 +119,8 @@ src/
   hooks.server.ts            session cookie -> teacher allowlist -> access rule; security headers
   lib/grades.ts              allowed grade range (one constant)
   lib/weekdays.ts            ISO weekday names
+  lib/reports.ts             report counting and formatting (pure; formatPct matches Python .1f)
+  lib/csv.ts                 CSV writer (BOM, CRLF, formula guard) and filenames
   lib/register-form.ts       register form field names and parsing (pure, shared with the page)
   lib/server/
     time.ts                  SAST date and time helpers
@@ -124,6 +129,7 @@ src/
     audit.ts                 withAudit, hash chain, verifyChain, diffChanges
     repo/sessions.ts         on-demand sessions (module functions, shared with the scan repo)
     repo/register.ts         register load and save, with access checks
+    repo/reports.ts          read-only reports and CSV bodies; audits exports
     repo/devices.ts          create, revoke and authenticate scan devices (token stored as a hash)
     repo/scans.ts            batch ingest of device scans -> attendance
     repo/                    the ONLY code that reads/writes the DB (routes use locals.repos)
@@ -134,6 +140,7 @@ src/
     api/auth/session         ID token -> 12h httpOnly session cookie
     api/device/scans         tag reader uploads (bearer token, see Device API)
     register                 pick a group, take a register (teachers and admins)
+    reports                  report list, yearly attendance per group, CSV download
     admin/people             learners, tags, erasure
     admin/groups             groups, members, group teachers, weekly schedules
     admin/teachers           allowlist + roles
@@ -190,6 +197,36 @@ What #25 can rely on: every scan write (insert, `time_in` lowering, upgrade) set
 writes nothing, so (`status`, `source`, `updated_at`) is a valid version stamp for
 a register page. `source = 'tag'` with `upgraded_at IS NOT NULL` is an upgraded
 row that has not been reviewed.
+
+## Reports
+
+Read-only, in `repo/reports.ts` (counting and formatting in `lib/reports.ts`,
+shared by the page and the CSV so they cannot disagree). The rules match v1
+(`client/tabs/choir_yearly_report.py`) so #16 can compare files cell by cell.
+
+- **Columns** are the group's `sessions` rows only, sorted by date. A scheduled
+  date with no session row is not a column and is in no denominator. The page
+  says "N sessions held".
+- **Rows** are the current members (active or inactive), sorted by surname then
+  name. Former members are not rows.
+- **Cells:** `present` is ✅, `excused` is 📝, `absent` or no row is ❌. Tag rows
+  and upgraded rows are `present`.
+- **Total** is the number of present cells. **%** is present / (sessions -
+  excused) with one decimal, or `N/A` when that is 0. `formatPct` gives the same
+  string as Python's `f"{x:.1f}%"` (half-to-even on exact ties, unlike `toFixed`).
+- **Queries:** a fixed number (access check, group, members, sessions, one
+  attendance join), grouped in memory. A unit test checks the count does not
+  grow with sessions or members.
+- **CSV** (`/reports/<groupId>/yearly.csv`): `Name,<YYYY-MM-DD...>,Total,%` with
+  `Name` = `"<name> <surname>"`. UTF-8 with a BOM, CRLF line ends, RFC 4180
+  quoting, and a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading
+  `'` (formula guard). Served as an attachment with `no-store`.
+- **Access:** other teachers' groups give 404 (checked in the repo). Admins see all.
+- **Audit:** the page is not logged. Each CSV export writes `export.csv`
+  (`entityType: group`, `entityId` and `groupId` = the group, `changes` =
+  `{ report, rows, sessions, year }`) inside the repo, after the access check and
+  before any data is returned. IDs and counts only, never names or the filename.
+  A refused request writes nothing.
 
 ## Device API (for the firmware, #12)
 
