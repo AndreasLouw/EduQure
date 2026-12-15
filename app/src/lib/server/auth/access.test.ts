@@ -71,7 +71,14 @@ describe('decideAccess', () => {
 	});
 
 	it('lets any signed-in user reach reports and redirects signed-out users', () => {
-		for (const p of ['/reports', '/reports/x/yearly.csv']) {
+		for (const p of [
+			'/reports',
+			'/reports/x/yearly.csv',
+			'/reports/x/homework',
+			'/reports/x/homework.csv',
+			'/reports/learners/x',
+			'/reports/learners/x/history.csv'
+		]) {
 			expect(decideAccess(p, teacher)).toEqual({ allow: true });
 			expect(decideAccess(p, null)).toEqual({
 				allow: false,

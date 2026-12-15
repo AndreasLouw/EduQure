@@ -221,3 +221,286 @@ describe('audit', () => {
 		expect(verifyChain(db).ok).toBe(true);
 	});
 });
+
+const saveHw = (groupId: string, date: string, entries: [string, string, boolean | null][], homeworkChecked: boolean) =>
+	repos.register.save(
+		A,
+		admin,
+		{
+			groupId,
+			date,
+			entries: entries.map(([personId, status, homeworkDone]) => ({ personId, status, homeworkDone })),
+			homeworkChecked
+		},
+		{ today: TODAY }
+	);
+const hw = (groupId: string, viewer: { email: string; role: 'admin' | 'teacher' } = T) => repos.reports.homework(viewer, groupId);
+const hwRow = (r: ReturnType<typeof hw>, personId: string) => r.rows.find((x) => x.personId === personId)!;
+const tActorOf = (v: { role: 'admin' | 'teacher' }) => (v.role === 'admin' ? admin : tActor);
+
+describe('homework', () => {
+	it('counts only checked sessions and never treats null as not done', () => {
+		const { g, people: [a, b, c, d] } = group(
+			[['Anna', 'Adams'], ['Ben', 'Brown'], ['Cleo', 'Clark'], ['Dan', 'Dunn']],
+			'class'
+		);
+		saveHw(g.id, MONDAYS[0], [[a.id, 'present', true], [b.id, 'present', false], [c.id, 'absent', null], [d.id, 'excused', null]], true);
+		saveHw(g.id, MONDAYS[1], [[a.id, 'present', null], [b.id, 'present', null]], false);
+		saveHw(g.id, MONDAYS[2], [[a.id, 'present', null]], false);
+		const r = hw(g.id);
+		expect(r.sessions).toBe(3);
+		expect(r.checkedSessions).toBe(1);
+		expect(hwRow(r, a.id)).toMatchObject({ done: 1, checked: 1, pct: '100.0%' });
+		expect(hwRow(r, b.id)).toMatchObject({ done: 0, checked: 1, pct: '0.0%' });
+		expect(hwRow(r, c.id)).toMatchObject({ done: 0, checked: 0, pct: 'N/A' });
+		expect(hwRow(r, d.id)).toMatchObject({ done: 0, checked: 0, pct: 'N/A' });
+	});
+
+	it('has current members as rows, active or not, and counts checked sessions', () => {
+		const { g, people: [a, gone, idle] } = group([['Anna', 'Adams'], ['Gone', 'Brown'], ['Idle', 'Clark']], 'class');
+		saveHw(g.id, MONDAYS[0], [[a.id, 'present', true], [gone.id, 'present', true]], true);
+		saveHw(g.id, MONDAYS[1], [[a.id, 'present', false]], true);
+		saveHw(g.id, MONDAYS[2], [[a.id, 'present', null]], false);
+		repos.groups.removeMember(admin, g.id, gone.id);
+		repos.people.update(admin, idle.id, { active: false });
+		const r = hw(g.id);
+		expect(r.rows.map((x) => x.personId)).toEqual([a.id, idle.id]);
+		expect(hwRow(r, idle.id).active).toBe(false);
+		expect(r).toMatchObject({ sessions: 3, checkedSessions: 2 });
+		expect(hwRow(r, a.id)).toMatchObject({ done: 1, checked: 2, pct: '50.0%' });
+	});
+
+	it('refuses a choir and an unassigned teacher without writing', () => {
+		const choir = group([['Anna', 'Adams']]);
+		const cls = group([['Ben', 'Brown']], 'class');
+		const before = audits().length;
+		expect(() => hw(choir.g.id)).toThrow(NotFoundError);
+		expect(() => repos.reports.homeworkCsv(T, tActor, choir.g.id)).toThrow(NotFoundError);
+		expect(() => hw(cls.g.id, OTHER)).toThrow(NotFoundError);
+		expect(() => repos.reports.homeworkCsv(OTHER, { type: 'teacher', id: OTHER.email }, cls.g.id)).toThrow(NotFoundError);
+		expect(audits().length).toBe(before);
+	});
+
+	it('writes the CSV and audits it with IDs and counts only', () => {
+		const { g, people: [l, p] } = group([['Lerato', 'Mokoena'], ['Pieter', 'Smit']], 'class');
+		saveHw(g.id, MONDAYS[0], [[l.id, 'present', true], [p.id, 'present', false]], true);
+		saveHw(g.id, MONDAYS[1], [[l.id, 'present', true], [p.id, 'absent', null]], true);
+		saveHw(g.id, MONDAYS[2], [[l.id, 'present', null]], false);
+		const before = audits().length;
+		const { filename, body } = repos.reports.homeworkCsv(T, tActor, g.id);
+		expect(filename).toBe('homework-2026-report-choir.csv');
+		expect(body.startsWith('﻿')).toBe(true);
+		expect(body.slice(1).split('\r\n')).toEqual(['Name,Done,Checked,%', 'Lerato Mokoena,2,2,100.0%', 'Pieter Smit,0,1,0.0%']);
+		const added = audits().slice(before);
+		expect(added).toHaveLength(1);
+		expect(added[0]).toMatchObject({ action: 'export.csv', entityType: 'group', entityId: g.id, groupId: g.id });
+		expect(JSON.parse(added[0].changes!)).toEqual({ report: 'homework', rows: 2, sessions: 3, year: 2026 });
+		const text = JSON.stringify(added);
+		for (const x of ['Lerato', 'Mokoena', 'Pieter', 'Smit', filename]) expect(text).not.toContain(x);
+		hw(g.id);
+		expect(audits().length).toBe(before + 1);
+	});
+});
+
+describe('learner history', () => {
+	function world() {
+		const a = group([['Lerato', 'Mokoena']], 'choir', 'Alpha Choir');
+		const learner = a.people[0];
+		const b = repos.groups.create(admin, { type: 'class', name: 'Beta Class', year: 2026 });
+		repos.groups.addSchedule(admin, b.id, { weekday: 1, startsAt: '07:30', endsAt: '08:15' });
+		repos.groups.assignTeacher(admin, b.id, 't@school.test');
+		repos.groups.addMembers(admin, b.id, [learner.id]);
+		return { A: a.g, B: b, learner };
+	}
+	const hist = (personId: string, year: number | null = null, viewer: { email: string; role: 'admin' | 'teacher' } = T) =>
+		repos.reports.learnerHistory(viewer, tActorOf(viewer), personId, year);
+
+	it('lists rows by date then group, with unmarked sessions in current groups as absent', () => {
+		const { A: ga, B: gb, learner } = world();
+		save(ga.id, MONDAYS[0], [[learner.id, 'present']]);
+		saveHw(gb.id, MONDAYS[0], [[learner.id, 'present', true]], true);
+		saveHw(gb.id, MONDAYS[1], [[learner.id, 'present', null]], false);
+		const buddy = repos.people.add(admin, { name: 'Buddy', surname: 'Bee', grade: G });
+		repos.groups.addMembers(admin, ga.id, [buddy.id]);
+		save(ga.id, MONDAYS[1], [[buddy.id, 'present']]);
+		const h = hist(learner.id);
+		expect(h.rows.map((r) => [r.date, r.groupName, r.status, r.mark])).toEqual([
+			[MONDAYS[0], 'Alpha Choir', 'present', 'present'],
+			[MONDAYS[0], 'Beta Class', 'present', 'present'],
+			[MONDAYS[1], 'Alpha Choir', null, 'absent'],
+			[MONDAYS[1], 'Beta Class', 'present', 'present']
+		]);
+		const csv = repos.reports.learnerHistoryCsv(T, tActor, learner.id, null);
+		expect(csv.body.slice(1).split('\r\n')).toEqual([
+			'Date,Group,Status,Time in,Homework',
+			`${MONDAYS[0]},Alpha Choir,Present,,`,
+			`${MONDAYS[0]},Beta Class,Present,,Done`,
+			`${MONDAYS[1]},Alpha Choir,Absent (not marked),,`,
+			`${MONDAYS[1]},Beta Class,Present,,Not checked`
+		]);
+		expect(csv.filename).toBe('learner-history-2026.csv');
+	});
+
+	it('shows tag time in SAST', () => {
+		const g = repos.groups.create(admin, { type: 'choir', name: 'Tags', year: 2026 });
+		repos.groups.addSchedule(admin, g.id, { weekday: 1, startsAt: '16:00', endsAt: '18:00' });
+		repos.groups.assignTeacher(admin, g.id, 't@school.test');
+		const a = repos.people.add(admin, { name: 'Anna', surname: 'Adams', grade: G, tagUid: 'AAAAAAAA' });
+		repos.groups.addMembers(admin, g.id, [a.id]);
+		const { device } = repos.devices.create(admin, { name: 'Reader' });
+		const at = new Date(Date.parse(`${MONDAYS[0]}T14:05:00Z`)).toISOString();
+		repos.scans.ingest(
+			{ type: 'device', id: device.id },
+			[{ id: '00000000-0000-4000-8000-000000000001', tagUid: 'AAAAAAAA', at }] as never,
+			{ now: new Date(`${MONDAYS[0]}T20:00:00Z`) }
+		);
+		expect(hist(a.id).rows[0]).toMatchObject({ status: 'present', timeIn: '16:05' });
+		const csv = repos.reports.learnerHistoryCsv(T, tActor, a.id, null);
+		expect(csv.body).toContain(`${MONDAYS[0]},Tags,Present,16:05,`);
+	});
+
+	it('keeps former groups, showing only sessions with a row, and still lets the teacher in', () => {
+		const { A: ga, B: gb, learner } = world();
+		saveHw(gb.id, MONDAYS[0], [[learner.id, 'present', true]], true);
+		saveHw(gb.id, MONDAYS[1], [], false);
+		save(ga.id, MONDAYS[0], [[learner.id, 'present']]);
+		repos.groups.removeMember(admin, gb.id, learner.id);
+		const h = hist(learner.id);
+		const card = h.groups.find((x) => x.id === gb.id)!;
+		expect(card).toMatchObject({ member: false, present: 1, homework: { done: 1, checked: 1 } });
+		expect(h.rows.filter((r) => r.groupId === gb.id).map((r) => r.date)).toEqual([MONDAYS[0]]);
+	});
+
+	it('agrees with the yearly report for a current member', () => {
+		const { A: ga, learner } = world();
+		const other = repos.people.add(admin, { name: 'Zed', surname: 'Zulu', grade: G });
+		repos.groups.addMembers(admin, ga.id, [other.id]);
+		save(ga.id, MONDAYS[0], [[learner.id, 'present'], [other.id, 'present']]);
+		save(ga.id, MONDAYS[1], [[other.id, 'present']]);
+		save(ga.id, MONDAYS[2], [[learner.id, 'excused']]);
+		const card = hist(learner.id).groups.find((x) => x.id === ga.id)!;
+		const y = rowOf(yearly(ga.id), learner.id);
+		expect({ present: card.present, excused: card.excused, absent: card.absent, pct: card.pct }).toEqual({
+			present: y.present,
+			excused: y.excused,
+			absent: y.absent,
+			pct: y.pct
+		});
+	});
+
+	it('limits a teacher to their own groups and hides learners outside them', () => {
+		const { learner } = world();
+		const og = repos.groups.create(admin, { type: 'choir', name: 'Other Choir', year: 2025 });
+		repos.groups.assignTeacher(admin, og.id, 'other@school.test');
+		repos.groups.addMembers(admin, og.id, [learner.id]);
+		const solo = repos.people.add(admin, { name: 'Solo', surname: 'Only', grade: G });
+		repos.groups.addMembers(admin, og.id, [solo.id]);
+		const before = audits().length;
+		const h = hist(learner.id);
+		expect(h.groups.map((x) => x.name)).toEqual(['Alpha Choir', 'Beta Class']);
+		expect(h.years).toEqual([2026]);
+		expect(() => hist(solo.id)).toThrow(NotFoundError);
+		expect(() => repos.reports.learnerHistoryCsv(T, tActor, solo.id, null)).toThrow(NotFoundError);
+		expect(() => hist('nope', null, A)).toThrow(NotFoundError);
+		expect(audits().length).toBe(before + 1);
+		expect(hist(solo.id, null, A).groups.map((x) => x.name)).toEqual(['Other Choir']);
+	});
+
+	it('gives an admin an empty history for a learner with no groups, and audits it', () => {
+		const p = repos.people.add(admin, { name: 'Free', surname: 'Agent', grade: G });
+		const before = audits().length;
+		const h = hist(p.id, null, A);
+		expect(h).toMatchObject({ groups: [], rows: [], years: [] });
+		expect(audits().length).toBe(before + 1);
+	});
+
+	it('picks the newest year with data unless a year is asked for', () => {
+		const { learner } = world();
+		const old = repos.groups.create(admin, { type: 'choir', name: 'Old Choir', year: 2025 });
+		repos.groups.assignTeacher(admin, old.id, 't@school.test');
+		repos.groups.addMembers(admin, old.id, [learner.id]);
+		repos.groups.addSchedule(admin, old.id, { weekday: 1, startsAt: '16:00', endsAt: '18:00' });
+		repos.register.save(A, admin, { groupId: old.id, date: '2025-03-03', entries: [{ personId: learner.id, status: 'present', homeworkDone: null }] }, { today: TODAY });
+		expect(hist(learner.id).year).toBe(2026);
+		expect(hist(learner.id, 2025).rows.map((r) => r.groupName)).toEqual(['Old Choir']);
+		const none = hist(learner.id, 2024);
+		expect(none).toMatchObject({ rows: [], years: [2026, 2025], year: 2024 });
+	});
+
+	it('records one view row with IDs and counts only, and a CSV writes no view row', () => {
+		const { A: ga, learner } = world();
+		save(ga.id, MONDAYS[0], [[learner.id, 'present']]);
+		const before = audits().length;
+		const h = hist(learner.id);
+		let added = audits().slice(before);
+		expect(added).toHaveLength(1);
+		expect(added[0]).toMatchObject({ action: 'learner.history.view', entityType: 'person', entityId: learner.id, groupId: null, actorId: tActor.id });
+		expect(JSON.parse(added[0].changes!)).toEqual({ year: 2026, groups: 2, sessions: h.rows.length });
+		const mid = audits().length;
+		const { filename } = repos.reports.learnerHistoryCsv(T, tActor, learner.id, null);
+		added = audits().slice(mid);
+		expect(added).toHaveLength(1);
+		expect(added[0]).toMatchObject({ action: 'export.csv', entityType: 'person', entityId: learner.id });
+		expect(JSON.parse(added[0].changes!)).toEqual({ report: 'learner_history', rows: h.rows.length, sessions: h.rows.length, year: 2026 });
+		const text = JSON.stringify(audits().slice(before));
+		for (const x of ['Lerato', 'Mokoena', 'Alpha', 'Beta', filename]) expect(text).not.toContain(x);
+		expect(verifyChain(db).ok).toBe(true);
+	});
+});
+
+describe('fixed query count for homework and history', () => {
+	const prepared = (fn: () => unknown) => {
+		const spy = vi.spyOn(sqlite, 'prepare');
+		spy.mockClear();
+		fn();
+		const n = spy.mock.calls.length;
+		spy.mockRestore();
+		return n;
+	};
+	function classWorld(sessionsN: number, membersN: number) {
+		const { g, people } = group(Array.from({ length: membersN }, (_, i) => [`N${i}`, `S${i}`] as [string, string]), 'class');
+		for (let i = 0; i < sessionsN; i++) {
+			const d = new Date(Date.parse(MONDAYS[0] + 'T00:00:00Z') + i * 7 * 86_400_000).toISOString().slice(0, 10);
+			saveHw(g.id, d, people.map((p) => [p.id, 'present', true] as [string, string, boolean]), true);
+		}
+		return g.id;
+	}
+	function personWorld(groupsN: number, sessionsN: number) {
+		const p = repos.people.add(admin, { name: 'Multi', surname: `P${groupsN}`, grade: G });
+		for (let k = 0; k < groupsN; k++) {
+			const g = repos.groups.create(admin, { type: k % 2 ? 'class' : 'choir', name: `W${groupsN}-${k}`, year: 2026 });
+			repos.groups.assignTeacher(admin, g.id, 't@school.test');
+			repos.groups.addSchedule(admin, g.id, { weekday: 1, startsAt: '16:00', endsAt: '18:00' });
+			repos.groups.addMembers(admin, g.id, [p.id]);
+			for (let i = 0; i < sessionsN; i++) {
+				const d = new Date(Date.parse(MONDAYS[0] + 'T00:00:00Z') + i * 7 * 86_400_000).toISOString().slice(0, 10);
+				repos.register.save(A, admin, { groupId: g.id, date: d, entries: [{ personId: p.id, status: 'present', homeworkDone: null }] }, { today: TODAY });
+			}
+		}
+		return p.id;
+	}
+
+	it.each([
+		['teacher', T],
+		['admin', A]
+	])('does not grow with sessions, members or groups (%s)', (_n, viewer) => {
+		const actor = tActorOf(viewer);
+		const s = classWorld(2, 2);
+		const a1 = prepared(() => repos.reports.homework(viewer, s));
+		const a2 = prepared(() => repos.reports.homeworkCsv(viewer, actor, s));
+		const b = classWorld(15, 10);
+		expect(prepared(() => repos.reports.homework(viewer, b))).toBe(a1);
+		expect(prepared(() => repos.reports.homeworkCsv(viewer, actor, b))).toBe(a2);
+		expect(a1).toBeLessThanOrEqual(6);
+		expect(a2).toBeLessThanOrEqual(8);
+
+		const small = personWorld(1, 2);
+		const c1 = prepared(() => repos.reports.learnerHistory(viewer, actor, small, 2026));
+		const c2 = prepared(() => repos.reports.learnerHistoryCsv(viewer, actor, small, 2026));
+		const big = personWorld(3, 15);
+		expect(prepared(() => repos.reports.learnerHistory(viewer, actor, big, 2026))).toBe(c1);
+		expect(prepared(() => repos.reports.learnerHistoryCsv(viewer, actor, big, 2026))).toBe(c2);
+		expect(c1).toBeLessThanOrEqual(5);
+		expect(c2).toBeLessThanOrEqual(7);
+	});
+});

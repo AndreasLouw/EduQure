@@ -10,6 +10,7 @@
 <p class="legend muted">✅ Present · 📝 Excused · ❌ Absent or not marked</p>
 <p class="actions">
 	<a href={`/reports/${data.group.id}/yearly.csv`} download>Download CSV</a>
+	{#if data.group.type === 'class'}<a href={`/reports/${data.group.id}/homework`}>Homework</a>{/if}
 	<a href="/reports">Back to reports</a>
 </p>
 
@@ -18,7 +19,7 @@
 {:else if data.rows.length === 0}
 	<p class="muted">This group has no members.</p>
 {:else}
-	<div class="table-wrap">
+	<div class="table-wrap" data-sveltekit-preload-data="off">
 		<table>
 			<thead>
 				<tr>
@@ -32,8 +33,7 @@
 				{#each data.rows as r (r.personId)}
 					<tr>
 						<th scope="row" class="name">
-							{r.name}
-							{r.surname}{#if !r.active}
+							<a href={`/reports/learners/${r.personId}?year=${data.group.year}`}>{r.name} {r.surname}</a>{#if !r.active}
 								<span class="muted">(inactive)</span>{/if}
 						</th>
 						{#each r.marks as m, i (i)}

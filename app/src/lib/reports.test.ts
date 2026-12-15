@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatPct, markOf, summarise } from './reports';
+import { formatPct, homeworkLabel, homeworkSummary, historyStatusLabel, markOf, summarise } from './reports';
 
 describe('formatPct', () => {
 	it.each([
@@ -28,5 +28,21 @@ describe('summarise', () => {
 	it('gives N/A when everything is excused', () => {
 		expect(summarise(['excused', 'excused']).pct).toBe('N/A');
 		expect(summarise([]).pct).toBe('N/A');
+	});
+});
+
+describe('homework and history labels', () => {
+	it('summarises homework over checked sessions only', () => {
+		expect(homeworkSummary(2, 2)).toEqual({ done: 2, checked: 2, pct: '100.0%' });
+		expect(homeworkSummary(0, 1).pct).toBe('0.0%');
+		expect(homeworkSummary(0, 0).pct).toBe('N/A');
+	});
+	it('labels history status and homework', () => {
+		expect(historyStatusLabel(null)).toBe('Absent (not marked)');
+		expect(historyStatusLabel('excused')).toBe('Excused');
+		expect(homeworkLabel('choir', null)).toBe('');
+		expect(homeworkLabel('class', true)).toBe('Done');
+		expect(homeworkLabel('class', false)).toBe('Not done');
+		expect(homeworkLabel('class', null)).toBe('Not checked');
 	});
 });

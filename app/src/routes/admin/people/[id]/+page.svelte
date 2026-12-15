@@ -73,6 +73,7 @@
 		{:else}
 			<p class="muted">Not in any group yet. Add learners from a group's page.</p>
 		{/each}
+		<p data-sveltekit-preload-data="off"><a href={`/reports/learners/${data.person.id}`}>Attendance history</a></p>
 	</div>
 
 	<h2>Erase</h2>
