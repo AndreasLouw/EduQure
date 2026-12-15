@@ -3,6 +3,7 @@ import { openDb } from '../../src/lib/server/db';
 import { createRepos } from '../../src/lib/server/repo';
 import { sastYear } from '../../src/lib/server/time';
 import { APP_DIR } from './support/env';
+import { nthWeekday } from './support/dates';
 
 export interface SeedManifest {
 	project: string;
@@ -12,6 +13,8 @@ export interface SeedManifest {
 	groups: Record<string, { id: string; name: string; year: number }>;
 	device: { id: string; name: string; token: string };
 	years: { current: number; last: number };
+	/** Registers for the report groups: `choirDates` and `classDates` are the three held sessions; `notHeldDate` is scheduled with no session */
+	reports: { choirDates: string[]; notHeldDate: string; classDates: string[] };
 }
 
 const actor = { type: 'system' as const, id: 'e2e-seed' };
@@ -45,7 +48,10 @@ export function seed(dbPath: string, project: string): SeedManifest {
 			scan: { name: 'Sipho', surname: 'Scanner', grade: 11, tagUid: '04A1B2C3D4FF' },
 			free1: { name: 'Gugu', surname: 'Zulu', grade: 9 },
 			free2: { name: 'Henk', surname: 'Venter', grade: 9 },
-			free3: { name: 'Imani', surname: 'Okoye', grade: 9 }
+			free3: { name: 'Imani', surname: 'Okoye', grade: 9 },
+			lerato: { name: 'Lerato', surname: 'Mokoena', grade: 11 },
+			pieter: { name: 'Pieter', surname: 'Smit', grade: 12 },
+			naledi: { name: 'Naledi', surname: 'Sithole', grade: 11 }
 		};
 		const learners: SeedManifest['learners'] = {};
 		for (const [key, l] of Object.entries(learnerData)) {
@@ -76,6 +82,25 @@ export function seed(dbPath: string, project: string): SeedManifest {
 		makeGroup('other', 'class', 'E2E Other Class', last, ['farai'], emails.teacher2, [1, 2, 3, 4, 5], '07:30', '08:15');
 		makeGroup('scan', 'choir', 'E2E Scan Choir', current, ['scan'], emails.teacher, [1, 2, 3, 4, 5, 6, 7], '00:00', '23:59');
 
+		makeGroup('reportChoir', 'choir', 'E2E Report Choir', last, ['lerato', 'pieter', 'naledi'], emails.teacher, [4], '16:00', '17:30');
+		makeGroup('reportClass', 'class', 'E2E Report Class', last, ['lerato', 'pieter'], emails.teacher, [1], '07:30', '08:15');
+
+		// Registers for the reports spec (expected results are in reports.spec.ts)
+		const admin = { email: emails.admin, role: 'admin' as const };
+		const choirDates = [1, 2, 3].map((n) => nthWeekday(last, 2, 4, n));
+		const notHeldDate = nthWeekday(last, 2, 4, 4);
+		const classDates = [1, 2, 3].map((n) => nthWeekday(last, 2, 1, n));
+		const L = (k: string) => learners[k].id;
+		const entry = (k: string, status: string, homeworkDone: boolean | null = null) => ({ personId: L(k), status, homeworkDone });
+		const saveRegister = (groupKey: string, date: string, entries: ReturnType<typeof entry>[], homeworkChecked = false) =>
+			repos.register.save(admin, actor, { groupId: groups[groupKey].id, date, entries, homeworkChecked });
+		saveRegister('reportChoir', choirDates[0], [entry('lerato', 'present'), entry('pieter', 'excused'), entry('naledi', 'absent')]);
+		saveRegister('reportChoir', choirDates[1], [entry('lerato', 'present'), entry('pieter', 'present')]);
+		saveRegister('reportChoir', choirDates[2], [entry('lerato', 'excused'), entry('pieter', 'absent'), entry('naledi', 'present')]);
+		saveRegister('reportClass', classDates[0], [entry('lerato', 'present', true), entry('pieter', 'present', false)], true);
+		saveRegister('reportClass', classDates[1], [entry('lerato', 'present'), entry('pieter', 'present')], false);
+		saveRegister('reportClass', classDates[2], [entry('lerato', 'present', true), entry('pieter', 'absent')], true);
+
 		const { device, token } = repos.devices.create(actor, { name: 'E2E Reader' });
 
 		return {
@@ -85,7 +110,8 @@ export function seed(dbPath: string, project: string): SeedManifest {
 			learners,
 			groups,
 			device: { id: device.id, name: device.name, token },
-			years: { current, last }
+			years: { current, last },
+			reports: { choirDates, notHeldDate, classDates }
 		};
 	} finally {
 		sqlite.close();

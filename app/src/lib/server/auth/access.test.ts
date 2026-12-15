@@ -69,6 +69,17 @@ describe('decideAccess', () => {
 			});
 		}
 	});
+
+	it('lets any signed-in user reach reports and redirects signed-out users', () => {
+		for (const p of ['/reports', '/reports/x/yearly.csv']) {
+			expect(decideAccess(p, teacher)).toEqual({ allow: true });
+			expect(decideAccess(p, null)).toEqual({
+				allow: false,
+				status: 401,
+				redirectTo: `/login?next=${encodeURIComponent(p)}`
+			});
+		}
+	});
 });
 
 describe('safeNext', () => {

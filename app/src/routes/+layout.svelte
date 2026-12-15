@@ -22,6 +22,7 @@
 		<nav>
 			<a class="brand" href="/">EduQure</a>
 			<a href="/register">Register</a>
+			<a href="/reports">Reports</a>
 			{#if data.user.role === 'admin'}
 				<a href="/admin/people">People</a>
 				<a href="/admin/groups">Groups</a>

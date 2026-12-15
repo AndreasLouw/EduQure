@@ -19,6 +19,7 @@ test('email-link sign-in as an allowlisted teacher', async ({ page, context, see
 	await expect(page.getByRole('heading', { name: `Welcome, ${seed.displayNames.teacher}` })).toBeVisible();
 	const nav = page.getByRole('navigation');
 	await expect(nav.getByRole('link', { name: 'Register' })).toBeVisible();
+	await expect(nav.getByRole('link', { name: 'Reports' })).toBeVisible();
 	for (const name of ['People', 'Groups', 'Teachers', 'Devices', 'Audit log']) {
 		await expect(nav.getByRole('link', { name })).toHaveCount(0);
 	}
