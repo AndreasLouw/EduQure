@@ -32,6 +32,15 @@
   revisions can lose writes. `infra/deploy.sh` enforces this.
 - Schema change: edit `src/lib/server/db/schema.ts`, then `npm run db:generate`.
   Hand-written SQL (triggers) goes in `drizzle-kit generate --custom` migrations.
+- RULE: any change to a page or user flow ships with browser end-to-end tests
+  (Playwright, `npm run test:e2e`) that drive it in a real browser against the
+  production build, signing in through the Firebase Auth emulator. No test-only
+  auth shortcuts in production code. Unit and route tests alone are not enough
+  for UI changes. API endpoints get HTTP-level e2e tests. A UI change without
+  e2e tests is a blocking review finding. The setup lands in #27; until it is
+  merged, list the e2e tests a UI change needs on #27 instead.
+- Plans list the e2e tests per flow; the coder runs `npm run test:e2e` (and
+  `npm run verify`) before opening a PR; the reviewer runs both.
 
 ## Architecture: multipage app (Phase 2)
 
