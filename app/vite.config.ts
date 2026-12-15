@@ -8,7 +8,7 @@ export default defineConfig({
 		external: ['better-sqlite3']
 	},
 	test: {
-		include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+		include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'tests/**/*.test.ts'],
 		environment: 'node'
 	}
 });

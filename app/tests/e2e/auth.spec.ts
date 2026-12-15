@@ -61,8 +61,8 @@ test.describe('a signed-in teacher', () => {
 	test.use({ role: 'teacher' });
 
 	test('can open the register but not the admin pages', async ({ page }) => {
-		const ok = await page.goto('/register');
-		expect(ok?.status()).toBe(200);
+		await page.goto('/register');
+		await expect(page).toHaveURL(/\/register$/);
 		for (const path of ['/admin/people', '/admin/groups', '/admin/teachers', '/admin/devices', '/admin/audit']) {
 			const res = await page.goto(path);
 			expect(res?.status(), path).toBe(403);

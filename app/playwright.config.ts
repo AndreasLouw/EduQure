@@ -14,6 +14,7 @@ const server = (name: string) => ({
 
 export default defineConfig({
 	testDir: 'tests/e2e',
+	testMatch: '**/*.spec.ts',
 	globalSetup: './tests/e2e/global-setup.ts',
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,

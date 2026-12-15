@@ -44,6 +44,9 @@
   - Sign in with `test.use({ role })` or `signInWithEmailLink`. Emails are per
     project: `<role>.<project>@example.test`.
   - The mobile project runs only the `auth` and `register` specs.
+  - Specs never write to the DB; read-only checks go through
+    `tests/e2e/support/db.ts`. Create test-owned data through the UI (or the
+    seed), not by reusing seed rows other specs depend on.
   - The Windows upper-case `C:\` path note applies to Playwright too.
 - RULE: never set `FIREBASE_AUTH_EMULATOR_HOST` or
   `PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` outside tests or local dev; the app

@@ -87,10 +87,27 @@ fixtures, sign-in helpers and emulator helpers. A spec imports `test` and
 and signs in with `test.use({ role: 'teacher' })` (or `signInWithEmailLink`
 for the sign-in flow itself).
 
-> **Windows:** run Playwright from an upper-case `C:\...` path too. I could
-> not reproduce a failure from a lower-case `c:\...` path in this setup (the
-> run passed), but the same drive-letter-case problem that breaks Vitest is a
-> known cause of "Requiring @playwright/test second time", so keep it upper-case.
+> **Windows:** run Playwright from an upper-case `C:\...` path too. A
+> lower-case `c:\...` path has not failed in this setup so far, but a
+> drive-letter case mismatch is a known cause of "Requiring @playwright/test
+> second time".
+
+Specs:
+
+| Spec | Covers |
+|---|---|
+| `auth.spec.ts` | sign-in (email link, Google popup), allowlist refusal, sign-out, access rules |
+| `people.spec.ts` | learners: add, edit, tags (normalised, move with confirmation), erase, no carry-over between learners |
+| `groups.spec.ts` | create, batch add with grade filter, assign teacher, schedules |
+| `register.spec.ts` | own groups only, save, date changes, ad-hoc sessions, homework, late-arrival upgrade (desktop and mobile) |
+| `devices.spec.ts` | create and revoke devices, device scan endpoint over HTTP, scan on the register |
+
+Rules for specs: they never write to the database directly. The only place a
+spec touches the DB is `support/db.ts`, which opens it read-only for
+assertions the UI cannot show (for example `upgraded_at`). Specs create their
+own data through the UI (unique names via `support/unique.ts`), so a retry
+never starts from the first attempt's data. `nthWeekday` throws if the
+requested day falls outside the month.
 
 ## Structure
 
