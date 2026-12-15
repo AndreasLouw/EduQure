@@ -4,6 +4,8 @@ import { auditRepo } from './audit';
 import { peopleRepo } from './people';
 import { groupsRepo } from './groups';
 import { registerRepo } from './register';
+import { devicesRepo } from './devices';
+import { scansRepo } from './scans';
 
 /**
  * The only way routes reach the database. Routes get these via
@@ -17,9 +19,13 @@ export function createRepos(db: DB) {
 		people: peopleRepo(db),
 		groups,
 		register: registerRepo(db, groups),
+		devices: devicesRepo(db),
+		scans: scansRepo(db),
 		audit: auditRepo(db)
 	};
 }
 
 export type Repos = ReturnType<typeof createRepos>;
 export { RepoError, NotFoundError, TagInUseError } from './errors';
+
+export { MAX_BATCH } from './scans';

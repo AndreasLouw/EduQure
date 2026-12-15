@@ -8,7 +8,7 @@ declare global {
 		interface Locals {
 			repos: Repos;
 			user: SessionUser | null;
-			/** The signed-in teacher as an audit actor; null when signed out */
+			/** The signed-in teacher, or on /api/device/* the authenticated device (set by requireDevice); null otherwise */
 			actor: AuditActor | null;
 			request: { ip: string | null; requestId: string };
 		}

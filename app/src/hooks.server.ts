@@ -1,7 +1,7 @@
 import { error, redirect, type Handle } from '@sveltejs/kit';
-import { randomUUID } from 'node:crypto';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
+import { requestIdFrom } from '$lib/server/request-id';
 import { getRepos } from '$lib/server/context';
 import { SESSION_COOKIE, firebaseProjectId } from '$lib/server/auth/config';
 import { firebaseAuth } from '$lib/server/auth/firebase';
@@ -31,8 +31,7 @@ async function resolveUser(cookie: string | undefined): Promise<SessionUser | nu
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const repos = getRepos();
-	const trace = event.request.headers.get('x-cloud-trace-context');
-	const requestId = trace ? trace.split('/')[0] : randomUUID();
+	const requestId = requestIdFrom(event.request.headers.get('x-cloud-trace-context'));
 	let ip: string | null = null;
 	try {
 		ip = event.getClientAddress();

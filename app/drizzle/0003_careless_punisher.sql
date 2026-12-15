@@ -1,0 +1,1 @@
+ALTER TABLE `attendance` ADD `upgraded_at` text;

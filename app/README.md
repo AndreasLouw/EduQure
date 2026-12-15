@@ -30,7 +30,7 @@ npm run verify     # db-access rule + svelte-check + tests + build
 
 | Script | What |
 |---|---|
-| `npm test` | Vitest: audit log, teachers, people, groups, sessions, registers, form parsing, time and tag helpers, guards, access rules, deploy guard |
+| `npm test` | Vitest: audit log, teachers, people, groups, sessions, registers, devices, scans and the device endpoint, form parsing, time and tag helpers, guards, access rules, deploy guard |
 | `npm run check:db-access` | Fails if anything outside the data layer touches the DB |
 | `npm run db:generate` | Generate a migration after changing `src/lib/server/db/schema.ts` |
 | `npm run deploy:guard` | Exits non-zero during usage windows |
@@ -50,17 +50,22 @@ src/
     audit.ts                 withAudit, hash chain, verifyChain, diffChanges
     repo/sessions.ts         on-demand sessions (module functions, shared with the scan repo)
     repo/register.ts         register load and save, with access checks
+    repo/devices.ts          create, revoke and authenticate scan devices (token stored as a hash)
+    repo/scans.ts            batch ingest of device scans -> attendance
     repo/                    the ONLY code that reads/writes the DB (routes use locals.repos)
     auth/                    Firebase Admin, access rules, guards, session config
+    auth/device.ts           requireDevice: bearer-token check for /api/device/*
   routes/
     login/                   Google sign-in + email link
     api/auth/session         ID token -> 12h httpOnly session cookie
+    api/device/scans         tag reader uploads (bearer token, see Device API)
     register                 pick a group, take a register (teachers and admins)
     admin/people             learners, tags, erasure
     admin/groups             groups, members, group teachers, weekly schedules
     admin/teachers           allowlist + roles
+    admin/devices            create (token shown once) and revoke tag readers
     admin/audit              audit log viewer + chain status
-drizzle/                     migrations (0001 = audit_log triggers, hand-written; 0002 = one schedule per group per weekday)
+drizzle/                     migrations (0001 = audit_log triggers, hand-written; 0002 = one schedule per group per weekday; 0003 = attendance.upgraded_at)
 ```
 
 ## Sessions
@@ -96,6 +101,62 @@ throws `RepoError` / `NotFoundError` only before writing anything, so a caller
 may catch and skip one item. An existing session wins and `times` is then
 ignored.
 
+**Scan attendance rule** (`repo/scans.ts`, mirrors `register.save`):
+
+- no row: insert `present`, `source 'tag'`, `time_in` = scan time;
+- tag row: lower `time_in` if the scan is earlier, otherwise nothing;
+- manual `absent`: **upgrade** to `present`, `source 'tag'`, `time_in` from the
+  scan, and set `attendance.upgraded_at` (audited as `attendance.upgrade`, IDs
+  only). The scan path never clears `upgraded_at`; #25 does once a teacher has
+  reviewed it. `register.save` leaves it alone;
+- manual `excused` or `present`: never touched.
+
+What #25 can rely on: every scan write (insert, `time_in` lowering, upgrade) sets
+`updated_at` (UTC ISO) and `updated_by` = device id. A scan that changes nothing
+writes nothing, so (`status`, `source`, `updated_at`) is a valid version stamp for
+a register page. `source = 'tag'` with `upgraded_at IS NOT NULL` is an upgraded
+row that has not been reviewed.
+
+## Device API (for the firmware, #12)
+
+`POST /api/device/scans` is the only endpoint a tag reader calls. It skips
+teacher sign-in in hooks and authenticates the device itself.
+
+- **Create a device** on `/admin/devices` (admins). The token is shown once; only
+  its sha256 is stored. Revoke the device there to stop it at once.
+- **Auth:** `Authorization: Bearer <token>` and `Content-Type: application/json`
+  (a cross-origin `text/plain` or form POST gets 403 from SvelteKit's CSRF check;
+  the ESP32 sends no `Origin`). A missing, malformed, unknown or revoked token
+  gets the same `401`; each failure is audited (`device.auth.failed`) without the
+  token.
+- **Request:** `{ "scans": [ { "id": "<uuid>", "tagUid": "04A1B2C3D4", "at": "2026-03-02T14:05:00Z" } ] }`
+  - at most 200 scans per request (more gives `413`: chunk the queue);
+  - `at` is a real UTC time with a `Z` (impossible dates such as `2026-02-30` or
+    `T24:00:00Z` are rejected as `bad_timestamp`), no later than 5 minutes in the future and no older
+    than 30 days (sync NTP before scanning);
+  - `tagUid` is 8-20 hex characters (separators and case are ignored).
+- **Response `200`:** `{ "accepted": [ids], "duplicates": [ids], "rejected": [ { "id", "reason" } ] }`
+  - ids are echoed exactly as sent (case is kept), but the server treats ids that
+    differ only in case as the same scan;
+  - `accepted`: the scan was stored, whether or not it matched a session;
+  - `duplicates`: the id already exists (also repeats inside one batch);
+  - `rejected` (`bad_id`, `bad_tag`, `bad_timestamp`) will never be accepted on
+    retry. Its `id` is the id exactly as sent, so the firmware can match it; it is
+    `null` only when the sent id was not a string or was longer than 64
+    characters (such an item cannot be matched: drop it by position). **Delete accepted, duplicate and rejected ids from the queue**, and log
+    the rejected ones locally.
+- **Other statuses:** `400` malformed body, `401` auth, `405` wrong method,
+  `413` too many scans, `5xx` retry the whole batch (safe: ids are idempotent).
+
+**Matching rule.** A scan counts for a group the learner is a member of, in the
+group's year, if it falls from 60 minutes before the start to 30 minutes after
+the end of that day's session (SAST). An existing session (including a teacher's
+ad-hoc one) wins over the schedule. One scan maps to one session: a window that
+contains the time beats one matched only through grace, then the closest start,
+then choir before class, then group name. With 07:30-08:15 and 08:15-09:00, 08:10
+goes to the first and 08:20 to the second. A scan that matches nothing is still
+stored. Devices create scheduled sessions but never ad-hoc ones.
+
 ## Rules (POPIA safeguards)
 
 1. **Every data change goes through `withAudit`** in a repo function, in the
@@ -115,3 +176,5 @@ ignored.
 6. **Register routes call `requireTeacher(locals)`**, and `register.*` checks
    group access itself (other groups give a 404), so access doesn't depend on
    the route alone.
+7. **Device tokens are stored only as a sha256 hash**, and tag UIDs, names and
+   scan times never go into the audit log (scan batches record counts and IDs).
