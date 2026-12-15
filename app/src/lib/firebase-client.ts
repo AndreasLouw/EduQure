@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/public';
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getAuth, inMemoryPersistence, setPersistence, type Auth } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, inMemoryPersistence, setPersistence, type Auth } from 'firebase/auth';
 
 /**
  * Browser-side Firebase, used only to sign in. The app's real session is the
@@ -8,6 +8,7 @@ import { getAuth, inMemoryPersistence, setPersistence, type Auth } from 'firebas
  * only and dropped right after the cookie is issued.
  */
 let app: FirebaseApp | undefined;
+let emulatorConnected = false;
 
 export async function clientAuth(): Promise<Auth> {
 	if (!app) {
@@ -20,6 +21,14 @@ export async function clientAuth(): Promise<Auth> {
 			});
 	}
 	const auth = getAuth(app);
+	// Tests only (browser end-to-end). If this variable ever reached production
+	// the real Admin SDK would reject the emulator's unsigned tokens, so it fails
+	// closed; the server refuses to start on Cloud Run if the emulator is set.
+	// The SDK's warning banner is hidden because it covers the Save bar on mobile.
+	if (env.PUBLIC_FIREBASE_AUTH_EMULATOR_HOST && !emulatorConnected) {
+		connectAuthEmulator(auth, 'http://' + env.PUBLIC_FIREBASE_AUTH_EMULATOR_HOST, { disableWarnings: true });
+		emulatorConnected = true;
+	}
 	await setPersistence(auth, inMemoryPersistence);
 	return auth;
 }

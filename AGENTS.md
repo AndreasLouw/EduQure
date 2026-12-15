@@ -37,8 +37,17 @@
   production build, signing in through the Firebase Auth emulator. No test-only
   auth shortcuts in production code. Unit and route tests alone are not enough
   for UI changes. API endpoints get HTTP-level e2e tests. A UI change without
-  e2e tests is a blocking review finding. The setup lands in #27; until it is
-  merged, list the e2e tests a UI change needs on #27 instead.
+  e2e tests is a blocking review finding.
+  - Specs: `app/tests/e2e/*.spec.ts`. Seed: `tests/e2e/seed.ts` (add data
+    through repo functions only, and update the README seed table). Fixtures
+    and helpers: `tests/e2e/support/`.
+  - Sign in with `test.use({ role })` or `signInWithEmailLink`. Emails are per
+    project: `<role>.<project>@example.test`.
+  - The mobile project runs only the `auth` and `register` specs.
+  - The Windows upper-case `C:\` path note applies to Playwright too.
+- RULE: never set `FIREBASE_AUTH_EMULATOR_HOST` or
+  `PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` outside tests or local dev; the app
+  refuses to start on Cloud Run if either is set.
 - Plans list the e2e tests per flow; the coder runs `npm run test:e2e` (and
   `npm run verify`) before opening a PR; the reviewer runs both.
 
