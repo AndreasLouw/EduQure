@@ -30,10 +30,67 @@ npm run verify     # db-access rule + svelte-check + tests + build
 
 | Script | What |
 |---|---|
-| `npm test` | Vitest: audit log, teachers, people, groups, sessions, registers, devices, scans and the device endpoint, form parsing, time and tag helpers, guards, access rules, deploy guard |
+| `npm test` | Vitest: audit log, emulator guard (`firebase.test.ts`), teachers, people, groups, sessions, registers, devices, scans and the device endpoint, form parsing, time and tag helpers, guards, access rules, deploy guard |
+| `npm run test:e2e` | Builds, then runs the Playwright browser tests (see below) |
 | `npm run check:db-access` | Fails if anything outside the data layer touches the DB |
 | `npm run db:generate` | Generate a migration after changing `src/lib/server/db/schema.ts` |
 | `npm run deploy:guard` | Exits non-zero during usage windows |
+
+## Browser end-to-end tests
+
+Playwright drives the production build (`node build`) in a real browser and
+signs in for real through the Firebase Auth emulator. There is no test-only
+auth shortcut. Two projects run: `desktop` (Desktop Chrome, port 4311) and
+`mobile` (Pixel 7, port 4312, only the `auth` and `register` specs). Each has
+its own server and its own SQLite file under `.e2e/`, and the tests run
+`node build` without Litestream.
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e                  # builds, then runs everything
+```
+
+Iterating (after `npm run build`):
+
+```bash
+npx playwright test --project=desktop tests/e2e/auth.spec.ts
+npx playwright test --ui
+npx playwright show-report
+```
+
+The Auth emulator (`npx firebase emulators:start --only auth --project demo-eduqure`)
+starts automatically and is reused if it is already running locally. Auth only
+needs no Java, and `demo-*` projects never touch real Firebase.
+
+Seed data (`tests/e2e/seed.ts`, written through repo functions only), per
+project `<p>` (`desktop` or `mobile`):
+
+| Data | Value |
+|---|---|
+| Admin | `admin.<p>@example.test` (Ada Admin) |
+| Teachers | `teacher.<p>@example.test` (Thandi Teacher), `teacher2.<p>@example.test` |
+| Not allowlisted | `stranger.<p>@example.test` |
+| E2E Class 10A | class, last year, Mon-Fri 07:30-08:15, 3 learners, `teacher` |
+| E2E Senior Choir | choir, last year, Thu 16:00-17:30, 3 learners, `teacher` |
+| E2E Other Class | class, last year, only `teacher2` |
+| E2E Scan Choir | choir, current year, every weekday 00:00-23:59, scan learner (tag `04A1B2C3D4FF`), `teacher` |
+| Learners | 10 across grades 8-12; Ayanda has tag `04A1B2C3D401`; 3 grade-9 learners are in no group |
+| Device | "E2E Reader"; its token is in the manifest |
+
+Register dates come from last year (use `nthWeekday` in `tests/e2e/support/dates.ts`)
+so they are always in the past and deterministic.
+
+Layout: specs are `tests/e2e/*.spec.ts`; `seed.ts` builds the data and
+`global-setup.ts` writes a JSON manifest per project; `support/` holds the
+fixtures, sign-in helpers and emulator helpers. A spec imports `test` and
+`expect` from `support/fixtures`, reads IDs and tags from the `seed` fixture,
+and signs in with `test.use({ role: 'teacher' })` (or `signInWithEmailLink`
+for the sign-in flow itself).
+
+> **Windows:** run Playwright from an upper-case `C:\...` path too. I could
+> not reproduce a failure from a lower-case `c:\...` path in this setup (the
+> run passed), but the same drive-letter-case problem that breaks Vitest is a
+> known cause of "Requiring @playwright/test second time", so keep it upper-case.
 
 ## Structure
 
