@@ -14,6 +14,7 @@
 		<span class="muted">{g.year}</span>
 		<span class="links">
 			<a href={`/reports/${g.id}`}>Attendance</a>
+			{#if g.type === 'class'}<a href={`/reports/${g.id}/homework`}>Homework</a>{/if}
 		</span>
 	</div>
 {/snippet}

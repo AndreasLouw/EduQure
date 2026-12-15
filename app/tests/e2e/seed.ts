@@ -83,7 +83,7 @@ export function seed(dbPath: string, project: string): SeedManifest {
 		makeGroup('scan', 'choir', 'E2E Scan Choir', current, ['scan'], emails.teacher, [1, 2, 3, 4, 5, 6, 7], '00:00', '23:59');
 
 		makeGroup('reportChoir', 'choir', 'E2E Report Choir', last, ['lerato', 'pieter', 'naledi'], emails.teacher, [4], '16:00', '17:30');
-		makeGroup('reportClass', 'class', 'E2E Report Class', last, ['lerato', 'pieter'], emails.teacher, [1], '07:30', '08:15');
+		makeGroup('reportClass', 'class', 'E2E Report Class', last, ['lerato', 'pieter', 'naledi'], emails.teacher, [1], '07:30', '08:15');
 
 		// Registers for the reports spec (expected results are in reports.spec.ts)
 		const admin = { email: emails.admin, role: 'admin' as const };
@@ -97,9 +97,12 @@ export function seed(dbPath: string, project: string): SeedManifest {
 		saveRegister('reportChoir', choirDates[0], [entry('lerato', 'present'), entry('pieter', 'excused'), entry('naledi', 'absent')]);
 		saveRegister('reportChoir', choirDates[1], [entry('lerato', 'present'), entry('pieter', 'present')]);
 		saveRegister('reportChoir', choirDates[2], [entry('lerato', 'excused'), entry('pieter', 'absent'), entry('naledi', 'present')]);
-		saveRegister('reportClass', classDates[0], [entry('lerato', 'present', true), entry('pieter', 'present', false)], true);
+		saveRegister('reportClass', classDates[0], [entry('lerato', 'present', true), entry('pieter', 'present', false), entry('naledi', 'present', true)], true);
 		saveRegister('reportClass', classDates[1], [entry('lerato', 'present'), entry('pieter', 'present')], false);
 		saveRegister('reportClass', classDates[2], [entry('lerato', 'present', true), entry('pieter', 'absent')], true);
+
+		// Naledi leaves the class: she keeps her one row in history but is not a row in the class reports
+		repos.groups.removeMember(actor, groups.reportClass.id, learners.naledi.id);
 
 		const { device, token } = repos.devices.create(actor, { name: 'E2E Reader' });
 

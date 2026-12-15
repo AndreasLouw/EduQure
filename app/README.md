@@ -75,7 +75,7 @@ project `<p>` (`desktop` or `mobile`):
 | E2E Other Class | class, last year, only `teacher2` |
 | E2E Scan Choir | choir, current year, every weekday 00:00-23:59, scan learner (tag `04A1B2C3D4FF`), `teacher` |
 | E2E Report Choir | choir, last year, Thu 16:00-17:30, Lerato, Pieter and Naledi, `teacher`; 3 registers (read by `reports.spec.ts` only) |
-| E2E Report Class | class, last year, Mon 07:30-08:15, Lerato and Pieter, `teacher`; 3 registers with homework flags |
+| E2E Report Class | class, last year, Mon 07:30-08:15, Lerato and Pieter; Naledi is a former member with one row (K1, homework done), `teacher`; 3 registers with homework flags |
 | Learners | 13 across grades 8-12 (Lerato, Pieter and Naledi are the report learners); Ayanda has tag `04A1B2C3D401`; 3 grade-9 learners are in no group |
 | Device | "E2E Reader"; its token is in the manifest |
 
@@ -102,7 +102,7 @@ Specs:
 | `people.spec.ts` | learners: add, edit, tags (normalised, move with confirmation), erase, no carry-over between learners |
 | `groups.spec.ts` | create, batch add with grade filter, assign teacher, schedules |
 | `register.spec.ts` | own groups only, save, date changes, ad-hoc sessions, homework, late-arrival upgrade (desktop and mobile) |
-| `reports.spec.ts` | reports list, yearly report, CSV download and endpoint, access, audit of exports (desktop and mobile for the pages) |
+| `reports.spec.ts` | reports list, yearly report, CSV download and endpoint, access, audit of exports, homework summary, learner history, history and homework CSVs, audit of history views (desktop and mobile for the pages) |
 | `devices.spec.ts` | create and revoke devices, device scan endpoint over HTTP, scan on the register |
 
 Rules for specs: they never write to the database directly. The only place a
@@ -129,7 +129,7 @@ src/
     audit.ts                 withAudit, hash chain, verifyChain, diffChanges
     repo/sessions.ts         on-demand sessions (module functions, shared with the scan repo)
     repo/register.ts         register load and save, with access checks
-    repo/reports.ts          read-only reports and CSV bodies; audits exports
+    repo/reports.ts          read-only reports and CSV bodies; audits exports and learner history views
     repo/devices.ts          create, revoke and authenticate scan devices (token stored as a hash)
     repo/scans.ts            batch ingest of device scans -> attendance
     repo/                    the ONLY code that reads/writes the DB (routes use locals.repos)
@@ -140,7 +140,7 @@ src/
     api/auth/session         ID token -> 12h httpOnly session cookie
     api/device/scans         tag reader uploads (bearer token, see Device API)
     register                 pick a group, take a register (teachers and admins)
-    reports                  report list, yearly attendance per group, CSV download
+    reports                  report list, yearly attendance per group, homework summary, learner history, CSV downloads
     admin/people             learners, tags, erasure
     admin/groups             groups, members, group teachers, weekly schedules
     admin/teachers           allowlist + roles
@@ -228,6 +228,42 @@ shared by the page and the CSV so they cannot disagree). The rules match v1
   before any data is returned. IDs and counts only, never names or the filename.
   A refused request writes nothing.
 
+### Homework summary
+
+`/reports/<groupId>/homework` (class groups only; a choir gives 404).
+
+- **Rows** are the current members, as in the yearly report. **Done** = rows with
+  `homework_done = 1`, **Checked** = rows with `homework_done IS NOT NULL`, **%** =
+  done / checked (`N/A` when nothing was checked). `null` is never "not done":
+  absent and excused learners and sessions where homework wasn't checked are not
+  counted. The page also says "checked at N of M sessions".
+- **CSV** (`homework.csv`): `Name,Done,Checked,%`, filename
+  `homework-<year>-<group>.csv`. Audited as `export.csv` with
+  `{ report: 'homework', rows, sessions, year }`; the page is not logged.
+
+### Learner history
+
+`/reports/learners/<personId>?year=YYYY`.
+
+- **Scope:** the person's current groups plus groups where they have an
+  attendance row (former groups). A teacher only gets groups they are assigned
+  to; no group in scope (or an unknown id) gives 404. An admin sees all, and an
+  existing learner with no groups gets an empty history.
+- **Rows** for the chosen year: in a current group every session is a row, and no
+  attendance row reads "Absent (not marked)" (same rule as the yearly report, so
+  the cards always match it). A former group shows only sessions with a row.
+- **Year:** `?year` if valid, else the newest year with data (so the admin link,
+  which has no `?year`, opens on real data).
+- **Audit:** viewing the page writes `learner.history.view` (`entityType: person`,
+  `changes` = `{ year, groups, sessions }`). The history CSV
+  (`history.csv`, filename `learner-history-<year>.csv`, no name in it) writes only
+  `export.csv` with `{ report: 'learner_history', rows, sessions, year }`.
+- **Preloading is off for every link to a learner history**
+  (`data-sveltekit-preload-data="off"`). `app.html` preloads on hover, which would
+  run the page load and write a view row for a page nobody opened. Any new link to
+  `/reports/learners/...` must sit inside such an element (e2e test "hovering a
+  learner link writes no audit row").
+
 ## Device API (for the firmware, #12)
 
 `POST /api/device/scans` is the only endpoint a tag reader calls. It skips
@@ -280,8 +316,9 @@ stored. Devices create scheduled sessions but never ad-hoc ones.
    to `diffChanges` so they are recorded by name only. Erasing a learner
    deletes the person, their memberships, attendance and linked scans; audit
    rows keep only the ID.
-4. **Sensitive reads are logged** with `repos.audit.record`: learner history,
-   exports, viewing the audit log.
+4. **Sensitive reads are logged:** learner history and exports are audited inside
+   `repo/reports.ts` (with `appendAudit`, not `repos.audit.record`), viewing the
+   audit log with `repos.audit.record`.
 5. **Admin actions call `requireAdmin(locals)`**, even though hooks already
    guard `/admin`.
 6. **Register routes call `requireTeacher(locals)`**, and `register.*` checks

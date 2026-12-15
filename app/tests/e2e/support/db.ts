@@ -34,3 +34,15 @@ export function attendanceFor(project: string, groupId: string, date: string, pe
 		sqlite.close();
 	}
 }
+
+export function auditCount(project: string, action: string, entityId: string): number {
+	const sqlite = new Database(dbPath(project), { readonly: true, fileMustExist: true });
+	try {
+		const row = sqlite
+			.prepare('select count(*) as n from audit_log where action = ? and entity_id = ?')
+			.get(action, entityId) as { n: number };
+		return row.n;
+	} finally {
+		sqlite.close();
+	}
+}

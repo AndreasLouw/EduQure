@@ -28,3 +28,18 @@ export function summarise(marks: Mark[]): { present: number; excused: number; ab
 	const absent = marks.length - present - excused;
 	return { present, excused, absent, pct: formatPct(present, marks.length - excused) };
 }
+
+/** Homework: only sessions where it was checked count; `null` is never "not done". */
+export function homeworkSummary(done: number, checked: number): { done: number; checked: number; pct: string } {
+	return { done, checked, pct: formatPct(done, checked) };
+}
+
+/** History status: no attendance row in a current group reads as absent, but says so. */
+export function historyStatusLabel(status: Mark | null): string {
+	return status === null ? 'Absent (not marked)' : MARK_LABEL[status];
+}
+
+export function homeworkLabel(type: 'choir' | 'class', done: boolean | null): string {
+	if (type === 'choir') return '';
+	return done === null ? 'Not checked' : done ? 'Done' : 'Not done';
+}
